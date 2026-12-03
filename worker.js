@@ -160,6 +160,8 @@ async function handleCheckout(request, env) {
       form.append("discounts[0][coupon]", COUPON_2_RECURRING);
     } else if (recurringServices.length >= 3) {
       form.append("discounts[0][coupon]", COUPON_3_RECURRING);
+    } else {
+      form.append("allow_promotion_codes", "true");
     }
 
     const stripeRes = await stripePost(env, "/v1/checkout/sessions", form);
