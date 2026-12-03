@@ -1,23 +1,37 @@
 // ============================================================================
-// PREFERRED OUTCOMES // INTELLIGENCE DESK — CLOUDFLARE WORKER
+// PREFERRED OUTCOMES // INTELLIGENCE DESK — CLOUDFLARE WORKER (DYNAMIC STRIPE)
 // ============================================================================
 
-// Replace each "price_REPLACE_*" with your real Stripe Price IDs from Stripe Dashboard
-const PRICE_MAP = {
-  "svc-teardown":           { priceId: "price_REPLACE_TEARDOWN",   type: "one_time",  amountCents: 100000 },
-  "svc-weekly-brief":       { priceId: "price_REPLACE_BRIEF",      type: "recurring", amountCents: 100000 },
-  "svc-disruption":         { priceId: "price_REPLACE_RADAR",      type: "recurring", amountCents: 75000  },
-  "svc-local-audit":        { priceId: "price_REPLACE_LOCAL",      type: "one_time",  amountCents: 40000  },
-  "svc-geo-audit":          { priceId: "price_REPLACE_GEO",        type: "one_time",  amountCents: 45000  },
-  "svc-mirror-audit":       { priceId: "price_REPLACE_MIRROR",     type: "one_time",  amountCents: 65000  },
-  "svc-sentinel":           { priceId: "price_REPLACE_SENTINEL",   type: "recurring", amountCents: 50000  },
-  "svc-employer-diligence": { priceId: "price_REPLACE_EMPLOYER",   type: "one_time",  amountCents: 35000  },
-  "svc-target-osint":       { priceId: "price_REPLACE_DILIGENCE",  type: "one_time",  amountCents: 120000 },
-  "svc-wl-single":          { priceId: "price_REPLACE_WL_SINGLE",  type: "recurring", amountCents: 150000 },
-  "svc-wl-full":            { priceId: "price_REPLACE_WL_FULL",    type: "recurring", amountCents: 450000 }
+const CATALOG_MAP = {
+  // --- 11 Core Homepage Services (Matches index.html exactly) ---
+  "svc-teardown":           { name: "Competitor & Market Teardown",            type: "one_time",  amountCents: 100000 },
+  "svc-weekly-brief":       { name: "Weekly Competitor Brief",                 type: "recurring", amountCents: 100000, interval: "month" },
+  "svc-disruption":         { name: "Live Disruption & Trigger Radar",         type: "recurring", amountCents: 75000,  interval: "month" },
+  "svc-local-audit":        { name: "Local Business & Venue Audit",            type: "one_time",  amountCents: 40000  },
+  "svc-geo-audit":          { name: "AI-Search (GEO) Visibility Audit",        type: "one_time",  amountCents: 45000  },
+  "svc-mirror-audit":       { name: "The 'Mirror' Perception Audit",           type: "one_time",  amountCents: 65000  },
+  "svc-sentinel":           { name: "Continuous Sentiment & Crisis Sentinel",  type: "recurring", amountCents: 50000,  interval: "month" },
+  "svc-employer-diligence": { name: "Executive & Employer Diligence",          type: "one_time",  amountCents: 35000  },
+  "svc-target-osint":       { name: "Acquisition, Vendor & Site OSINT Dossier",type: "one_time",  amountCents: 120000 },
+  "svc-wl-single":          { name: "Single-Track White-Label Desk (5 Seats)", type: "recurring", amountCents: 150000, interval: "month" },
+  "svc-wl-full":            { name: "Full-Desk White-Label Partner (10 Seats)",type: "recurring", amountCents: 450000, interval: "month" },
+
+  // --- Off-Menu Recurring, Seasonal & High-Ticket Apex Kits ---
+  "off-quarterly-pulse":    { name: "Quarterly Pulse Audit",                   type: "recurring", amountCents: 90000,  interval: "month", intervalCount: 3 },
+  "off-year-end":           { name: "Annual / Year-End Strategic Benchmark",   type: "one_time",  amountCents: 180000 },
+  "apex-rival-displacement":{ name: "Rival Displacement Kit",                  type: "one_time",  amountCents: 250000 },
+  "apex-geo-takeover":      { name: "AI-Search Takeover Sprint",               type: "one_time",  amountCents: 300000 },
+  "apex-negotiation-file":  { name: "Negotiation Leverage Counter-File",       type: "one_time",  amountCents: 350000 },
+
+  // --- Annual Prepay Variants (12 Months for the Price of 10) ---
+  "yr-weekly-brief":        { name: "Weekly Competitor Brief (Annual Prepay)", type: "recurring", amountCents: 1000000, interval: "year" },
+  "yr-disruption":          { name: "Live Disruption Radar (Annual Prepay)",   type: "recurring", amountCents: 750000,  interval: "year" },
+  "yr-sentinel":            { name: "Sentiment Sentinel (Annual Prepay)",      type: "recurring", amountCents: 500000,  interval: "year" },
+  "yr-wl-single":           { name: "Single-Track White-Label (Annual Prepay)",type: "recurring", amountCents: 1500000, interval: "year" },
+  "yr-wl-full":             { name: "Full-Desk White-Label (Annual Prepay)",   type: "recurring", amountCents: 4500000, interval: "year" }
 };
 
-// Create these two "Forever" percentage coupons in your Stripe Dashboard
+// Create only these 2 "Forever" percentage coupons in Stripe Dashboard
 const COUPON_2_RECURRING = "PO_MULTI_10"; // 10% off
 const COUPON_3_RECURRING = "PO_MULTI_15"; // 15% off (cap)
 
@@ -35,17 +49,22 @@ export default {
       return new Response(null, { headers: CORS_HEADERS });
     }
 
-    // 1. Checkout & Licensing Inquiry
+    // 1. Homepage Multi-Select Checkout & Licensing Inquiry
     if (url.pathname === "/api/checkout" && request.method === "POST") {
       return handleCheckout(request, env);
     }
 
-    // 2. Stripe Webhooks (Account setup, 25% credit cap, cancellation forfeiture)
+    // 2. 1-Click Dynamic Payment Link (for follow-up emails & mobile /desk/ deploys)
+    if (url.pathname === "/api/pay" && request.method === "GET") {
+      return handleOneClickPay(url, env);
+    }
+
+    // 3. Stripe Webhooks (Isolation, 25% credit cap, forfeiture, dashboard alerts)
     if (url.pathname === "/api/webhook/stripe" && request.method === "POST") {
       return handleStripeWebhook(request, env);
     }
 
-    // 3. Post-Payment Onboarding Portal API (Used by /onboard/index.html)
+    // 4. Post-Payment Onboarding Portal API (/onboard/index.html)
     if (url.pathname === "/api/onboard/session" && request.method === "GET") {
       return handleGetOnboardSession(url, env);
     }
@@ -54,13 +73,32 @@ export default {
       return handleSubmitOnboard(request, env);
     }
 
-    // 4. Default: Serve static website files (index.html, 404.html, /onboard/, /briefings/, etc.)
+    // 5. Default: Serve static website files
     return env.ASSETS.fetch(request);
   }
 };
 
 // ============================================================================
-// 1. CREATE STRIPE CHECKOUT SESSION (OR LOG LICENSING INQUIRY)
+// HELPER: BUILD DYNAMIC STRIPE PRICE_DATA LINE ITEMS
+// ============================================================================
+function appendDynamicLineItems(form, serviceKeys) {
+  serviceKeys.forEach((key, idx) => {
+    const item = CATALOG_MAP[key];
+    form.append(`line_items[${idx}][price_data][currency]`, "usd");
+    form.append(`line_items[${idx}][price_data][unit_amount]`, String(item.amountCents));
+    form.append(`line_items[${idx}][price_data][product_data][name]`, item.name);
+    if (item.type === "recurring") {
+      form.append(`line_items[${idx}][price_data][recurring][interval]`, item.interval || "month");
+      if (item.intervalCount) {
+        form.append(`line_items[${idx}][price_data][recurring][interval_count]`, String(item.intervalCount));
+      }
+    }
+    form.append(`line_items[${idx}][quantity]`, "1");
+  });
+}
+
+// ============================================================================
+// 1. HOMEPAGE CHECKOUT (OR LICENSING INQUIRY)
 // ============================================================================
 async function handleCheckout(request, env) {
   try {
@@ -70,7 +108,6 @@ async function handleCheckout(request, env) {
       return jsonResponse({ error: "Missing required fields or service selection." }, 400);
     }
 
-    // Turnkey Engine Licensing bypasses checkout and emails your desk directly
     if (services.includes("svc-license")) {
       await sendResendEmail(env, {
         to: "desk@preferredoutcomes.org",
@@ -86,20 +123,19 @@ async function handleCheckout(request, env) {
       return jsonResponse({ mode: "inquiry", message: "Licensing inquiry received." });
     }
 
-    const validServices = services.filter((s) => PRICE_MAP[s]);
+    const validServices = services.filter((s) => CATALOG_MAP[s]);
     if (!validServices.length) {
       return jsonResponse({ error: "No valid payable services selected." }, 400);
     }
 
-    const recurringServices = validServices.filter((s) => PRICE_MAP[s].type === "recurring");
-    const oneTimeServices = validServices.filter((s) => PRICE_MAP[s].type === "one_time");
+    const recurringServices = validServices.filter((s) => CATALOG_MAP[s].type === "recurring");
+    const oneTimeServices = validServices.filter((s) => CATALOG_MAP[s].type === "one_time");
 
-    // Non-stacking rule: identify single highest One-Time diagnostic only
     let highestOneTimeCents = 0;
     let highestOneTimeId = "";
     for (const id of oneTimeServices) {
-      if (PRICE_MAP[id].amountCents > highestOneTimeCents) {
-        highestOneTimeCents = PRICE_MAP[id].amountCents;
+      if (CATALOG_MAP[id].amountCents > highestOneTimeCents) {
+        highestOneTimeCents = CATALOG_MAP[id].amountCents;
         highestOneTimeId = id;
       }
     }
@@ -118,12 +154,8 @@ async function handleCheckout(request, env) {
     form.append("metadata[highest_one_time_cents]", String(highestOneTimeCents));
     form.append("metadata[context]", (context || "").slice(0, 450));
 
-    validServices.forEach((key, idx) => {
-      form.append(`line_items[${idx}][price]`, PRICE_MAP[key].priceId);
-      form.append(`line_items[${idx}][quantity]`, "1");
-    });
+    appendDynamicLineItems(form, validServices);
 
-    // Multi-Service Recurring Reduction: 10% for 2, 15% cap for 3+
     if (recurringServices.length === 2) {
       form.append("discounts[0][coupon]", COUPON_2_RECURRING);
     } else if (recurringServices.length >= 3) {
@@ -142,7 +174,53 @@ async function handleCheckout(request, env) {
 }
 
 // ============================================================================
-// 2. STRIPE WEBHOOKS (ISOLATION, 25% CREDIT CAP, FORFEITURE)
+// 2. 1-CLICK DYNAMIC PAYMENT LINK (/api/pay?sku=apex-rival-displacement&email=...)
+// ============================================================================
+async function handleOneClickPay(url, env) {
+  const skuParam = url.searchParams.get("sku") || "";
+  const email = url.searchParams.get("email") || "";
+  const company = url.searchParams.get("company") || "";
+  const skus = skuParam.split(",").map((s) => s.trim()).filter((s) => CATALOG_MAP[s]);
+
+  if (!skus.length) {
+    return new Response("Invalid or missing service SKU.", { status: 400 });
+  }
+
+  const recurringServices = skus.filter((s) => CATALOG_MAP[s].type === "recurring");
+  const oneTimeServices = skus.filter((s) => CATALOG_MAP[s].type === "one_time");
+  const highestOneTimeCents = oneTimeServices.length
+    ? Math.max(...oneTimeServices.map((id) => CATALOG_MAP[id].amountCents))
+    : 0;
+  const highestOneTimeId = oneTimeServices.find((id) => CATALOG_MAP[id].amountCents === highestOneTimeCents) || "";
+
+  const siteUrl = env.SITE_URL || "https://preferredoutcomes.org";
+  const form = new URLSearchParams();
+  form.append("mode", recurringServices.length > 0 ? "subscription" : "payment");
+  if (email) form.append("customer_email", email);
+  form.append("success_url", `${siteUrl}/onboard/?session_id={CHECKOUT_SESSION_ID}`);
+  form.append("cancel_url", `${siteUrl}/#select-services`);
+  form.append("metadata[company_name]", company.slice(0, 200));
+  form.append("metadata[services]", skus.join(","));
+  form.append("metadata[highest_one_time_id]", highestOneTimeId);
+  form.append("metadata[highest_one_time_cents]", String(highestOneTimeCents));
+
+  appendDynamicLineItems(form, skus);
+
+  if (recurringServices.length === 2) {
+    form.append("discounts[0][coupon]", COUPON_2_RECURRING);
+  } else if (recurringServices.length >= 3) {
+    form.append("discounts[0][coupon]", COUPON_3_RECURRING);
+  }
+
+  const stripeRes = await stripePost(env, "/v1/checkout/sessions", form);
+  if (stripeRes.url) {
+    return Response.redirect(stripeRes.url, 302);
+  }
+  return new Response("Unable to create payment session.", { status: 500 });
+}
+
+// ============================================================================
+// 3. STRIPE WEBHOOKS (ISOLATION, 25% CREDIT CAP, FORFEITURE, ALERTS)
 // ============================================================================
 async function handleStripeWebhook(request, env) {
   const payload = await request.text();
@@ -156,7 +234,6 @@ async function handleStripeWebhook(request, env) {
   const event = JSON.parse(payload);
   const siteUrl = env.SITE_URL || "https://preferredoutcomes.org";
 
-  // A. Payment Cleared -> Create Isolated Account, Log Credit, Email Onboarding Link
   if (event.type === "checkout.session.completed") {
     const session = event.data.object;
     const customerId = session.customer || `guest_${session.id}`;
@@ -166,10 +243,9 @@ async function handleStripeWebhook(request, env) {
     const highestOneTimeCents = parseInt(meta.highest_one_time_cents || "0", 10);
     const highestOneTimeId = meta.highest_one_time_id || "";
 
-    const isWhiteLabel = services.includes("svc-wl-single") || services.includes("svc-wl-full");
-    const seatLimit = services.includes("svc-wl-full") ? 10 : services.includes("svc-wl-single") ? 5 : 1;
+    const isWhiteLabel = services.includes("svc-wl-single") || services.includes("svc-wl-full") || services.includes("yr-wl-single") || services.includes("yr-wl-full");
+    const seatLimit = (services.includes("svc-wl-full") || services.includes("yr-wl-full")) ? 10 : isWhiteLabel ? 5 : 1;
 
-    // 1. Upsert strictly separated account record in D1
     const accountId = crypto.randomUUID();
     await env.DB.prepare(`
       INSERT INTO accounts (
@@ -187,14 +263,13 @@ async function handleStripeWebhook(request, env) {
       isWhiteLabel ? "white_label" : "direct",
       customerId,
       session.id,
-      meta.contact_name || "",
+      meta.contact_name || session.customer_details?.name || "",
       email,
       meta.company_name || "",
       JSON.stringify(services),
       seatLimit
     ).run();
 
-    // 2. Non-stacking diagnostic credit (stores only the single highest One-Time fee)
     if (highestOneTimeCents > 0) {
       const expiresAt = new Date(Date.now() + 14 * 86400 * 1000).toISOString();
       const existing = await env.DB.prepare(`
@@ -211,15 +286,9 @@ async function handleStripeWebhook(request, env) {
           )
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(
-          crypto.randomUUID(),
-          customerId,
-          email,
-          highestOneTimeId,
-          highestOneTimeCents,
-          highestOneTimeCents,
-          session.subscription || null,
-          expiresAt,
-          session.subscription ? "active" : "available"
+          crypto.randomUUID(), customerId, email, highestOneTimeId,
+          highestOneTimeCents, highestOneTimeCents, session.subscription || null,
+          expiresAt, session.subscription ? "active" : "available"
         ).run();
       } else if (highestOneTimeCents > existing.original_amount_cents) {
         await env.DB.prepare(`
@@ -230,7 +299,6 @@ async function handleStripeWebhook(request, env) {
       }
     }
 
-    // 3. If they activated a subscription within 14 days of a prior diagnostic, bind the credit
     if (session.subscription) {
       await env.DB.prepare(`
         UPDATE diagnostic_credits
@@ -239,7 +307,6 @@ async function handleStripeWebhook(request, env) {
       `).bind(session.subscription, customerId, email).run();
     }
 
-    // 4. Email private onboarding portal link via Resend
     if (email) {
       await sendResendEmail(env, {
         to: email,
@@ -248,13 +315,26 @@ async function handleStripeWebhook(request, env) {
           <p>Thank you for initiating your desk with Preferred Outcomes.</p>
           <p>Submit your target URLs, competitor watchlist, delivery timezone, and (for white-label partners) separated client accounts securely here:</p>
           <p><a href="${siteUrl}/onboard/?session_id=${session.id}">Open Private Onboarding Portal &rarr;</a></p>
-          <p style="color:#57534E;font-size:12px;">All submitted target lists and client accounts are strictly separated and held in confidence.</p>
         `
       });
     }
+
+    // Optional: forward sale event to Make webhook if configured in Cloudflare Secrets
+    if (env.MAKE_WEBHOOK_URL) {
+      await fetch(env.MAKE_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event: "sale_completed",
+          amount_usd: (session.amount_total || 0) / 100,
+          email,
+          company: meta.company_name || "",
+          services
+        })
+      }).catch(() => {});
+    }
   }
 
-  // B. Monthly Billing Cycle -> Apply 25% Diagnostic Credit Cap Before Finalizing Invoice
   if (event.type === "invoice.created") {
     const invoice = event.data.object;
     if (invoice.subscription && invoice.subtotal > 0 && invoice.status === "draft") {
@@ -288,7 +368,6 @@ async function handleStripeWebhook(request, env) {
     }
   }
 
-  // C. Subscription Canceled -> Immediately Forfeit Any Unused Diagnostic Credit
   if (event.type === "customer.subscription.deleted") {
     const sub = event.data.object;
     await env.DB.prepare(`
@@ -302,13 +381,11 @@ async function handleStripeWebhook(request, env) {
 }
 
 // ============================================================================
-// 3. POST-PAYMENT ONBOARDING PORTAL API (/onboard/index.html)
+// 4. POST-PAYMENT ONBOARDING PORTAL API (/onboard/index.html)
 // ============================================================================
 async function handleGetOnboardSession(url, env) {
   const sessionId = url.searchParams.get("session_id");
-  if (!sessionId) {
-    return jsonResponse({ error: "Missing session_id." }, 400);
-  }
+  if (!sessionId) return jsonResponse({ error: "Missing session_id." }, 400);
 
   const account = await env.DB.prepare(`
     SELECT account_id, account_type, contact_name, contact_email, company_name,
@@ -347,26 +424,22 @@ async function handleSubmitOnboard(request, env) {
       WHERE stripe_checkout_session_id = ?
     `).bind(session_id).first();
 
-    if (!account) {
-      return jsonResponse({ error: "Invalid onboarding session." }, 404);
-    }
+    if (!account) return jsonResponse({ error: "Invalid onboarding session." }, 404);
 
     const allowedWorkspaces = workspaces.slice(0, account.seat_limit);
     const purchasedServices = JSON.parse(account.purchased_services_json || "[]");
 
-    // Save optional white-label brand header name
     if (account.account_type === "white_label" && brand_name) {
       await env.DB.prepare(`UPDATE accounts SET brand_name = ? WHERE account_id = ?`)
         .bind(brand_name.trim(), account.account_id).run();
     }
 
-    // Insert each workspace as its own strictly isolated row
     for (const ws of allowedWorkspaces) {
       const servicesForWs = Array.isArray(ws.services) && ws.services.length > 0
         ? ws.services
         : purchasedServices;
 
-      const hasRecurring = servicesForWs.some((id) => PRICE_MAP[id]?.type === "recurring");
+      const hasRecurring = servicesForWs.some((id) => CATALOG_MAP[id]?.type === "recurring");
       const schedule = hasRecurring ? "weekly_mon" : "one_time";
 
       await env.DB.prepare(`
@@ -394,11 +467,10 @@ async function handleSubmitOnboard(request, env) {
     await env.DB.prepare(`UPDATE accounts SET onboarding_completed = 1 WHERE account_id = ?`)
       .bind(account.account_id).run();
 
-    // Notify your desk that a new client is onboarded and queued
     await sendResendEmail(env, {
       to: "desk@preferredoutcomes.org",
       subject: `Onboarding Complete — ${account.account_type.toUpperCase()} (${allowedWorkspaces.length} workspace${allowedWorkspaces.length > 1 ? "s" : ""})`,
-      html: `<p>Account <strong>${escapeHtml(account.account_email)}</strong> completed onboarding with ${allowedWorkspaces.length} isolated workspace(s). Ready for fulfillment.</p>`
+      html: `<p>Account <strong>${escapeHtml(account.contact_email)}</strong> completed onboarding with ${allowedWorkspaces.length} isolated workspace(s). Ready for fulfillment.</p>`
     });
 
     return jsonResponse({ ok: true, workspaces_created: allowedWorkspaces.length });
