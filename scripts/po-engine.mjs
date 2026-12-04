@@ -29,14 +29,15 @@ async function d1Query(sql, params = []) {
 // 1. LIVE EXTERNAL COLLECTION (SERPER.DEV WITH LOUD ERROR LOGGING)
 // ============================================================================
 async function serperCall(endpoint, body) {
-  if (!SERPER_API_KEY) {
+  const apiKey = (SERPER_API_KEY || "").trim();
+  if (!apiKey) {
     console.warn(`[Serper] SKIPPED ${endpoint}: SERPER_API_KEY is empty in workflow env.`);
     return null;
   }
   try {
     const res = await fetch(`https://google.serper.dev/${endpoint}`, {
       method: "POST",
-      headers: { "X-API-KEY": SERPER_API_KEY, "Content-Type": "application/json" },
+      headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
       body: JSON.stringify(body)
     });
     if (!res.ok) {
@@ -154,7 +155,7 @@ async function collectEvidence(ws, ctx) {
 }
 
 // ============================================================================
-// 2. LIVE 6-PROMPT AI-SEARCH (GEO) SHARE-OF-VOICE PROBE
+// 2. LIVE 6-PROMPT AI-SEARCH (GEO) SHARE-OF-VOICE PROBE + ACTUAL LEADERS
 // ============================================================================
 async function runGeoProbe(ws, ctx, rivalSnapshots) {
   const market = ctx.target_market || "the local market";
@@ -190,7 +191,6 @@ async function runGeoProbe(ws, ctx, rivalSnapshots) {
     } catch { return { prompt: q, text: "" }; }
   }));
 
-  // Count mentions on the 5 unbranded discovery prompts (exclude prompt 6 which names the target)
   const unbranded = responses.slice(0, 5);
   for (const r of unbranded) {
     const lower = r.text.toLowerCase();
@@ -198,6 +198,27 @@ async function runGeoProbe(ws, ctx, rivalSnapshots) {
       if (ent.matchers.some((m) => m.length >= 3 && lower.includes(m))) ent.hits++;
     }
   }
+
+  // Extract the top 3-4 brands AI actually recommended across the 5 unbranded prompts
+  let actualLeaders = [];
+  try {
+    const extractRes = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "gpt-4.1-mini",
+        temperature: 0,
+        response_format: { type: "json_object" },
+        messages: [{
+          role: "user",
+          content: `From these 5 AI responses, extract the top 4 most frequently recommended company/agency names and how many of the 5 responses mentioned each. Return JSON: {"leaders": [{"name": "Company", "hits": 3}]}.\n\n${unbranded.map((u, i) => `RESPONSE ${i + 1}:\n${u.text}`).join("\n\n")}`
+        }]
+      })
+    });
+    const exData = await extractRes.json();
+    const parsed = JSON.parse(exData.choices?.[0]?.message?.content || "{}");
+    actualLeaders = (parsed.leaders || []).slice(0, 4);
+  } catch { actualLeaders = []; }
 
   const results = entities.map((e) => ({
     name: e.name,
@@ -208,7 +229,10 @@ async function runGeoProbe(ws, ctx, rivalSnapshots) {
   }));
 
   console.log(`[GEO Probe] Share-of-Voice:`, results.map((r) => `${r.name}: ${r.pct}% (${r.hits}/${r.total})`).join(" | "));
-  return { results, brandComparisonSample: responses[5]?.text?.slice(0, 900) || "" };
+  if (actualLeaders.length) {
+    console.log(`[GEO Probe] Actual AI Leaders:`, actualLeaders.map((l) => `${l.name} (${l.hits}/5)`).join(", "));
+  }
+  return { results, actualLeaders, brandComparisonSample: responses[5]?.text?.slice(0, 900) || "" };
 }
 
 // ============================================================================
@@ -218,28 +242,23 @@ function computePOIndex(ws, ev, geoProbe) {
   const domain = cleanDomain(ws.target_url);
   let score = 20;
 
-  // 1. Category Organic SERP Position (up to +25)
   const rankIdx = ev.offerSerp.findIndex((o) => (o.link || "").toLowerCase().includes(domain));
   if (rankIdx === 0) score += 25;
   else if (rankIdx > 0 && rankIdx < 5) score += 18;
   else if (rankIdx >= 5) score += 10;
 
-  // 2. Live AI-Search Share-of-Voice (up to +20)
   const targetGeo = geoProbe.results.find((r) => r.isTarget);
   const aiPct = targetGeo ? targetGeo.pct : 0;
   score += Math.round((aiPct / 100) * 20);
 
-  // 3. Google Business Profile Rating & Volume (up to +20)
   if (ev.gbp?.rating) {
     score += Math.round((ev.gbp.rating / 5) * 12);
     score += ev.gbp.reviewCount >= 100 ? 8 : ev.gbp.reviewCount >= 25 ? 5 : 2;
   }
 
-  // 4. Site Crawlability & Brand Entity Footprint (up to +15)
   if (ev.siteText.length > 800) score += 8;
   if (ev.brandSerp.length >= 4) score += 7;
 
-  // 5. Verified 1-3★ Friction Penalty (up to -15)
   score -= Math.min(15, ev.lowStarReviews.length * 2);
 
   const finalScore = Math.max(5, Math.min(98, score));
@@ -256,7 +275,6 @@ function computePOIndex(ws, ev, geoProbe) {
 // 4. EDITORIAL SPECIMEN CHARTS & BENCHMARK VISUALS (EMAIL-SAFE HTML TABLES)
 // ============================================================================
 function buildVisualModules(ws, ev, poIndex, geoProbe) {
-  // Chart 1: PO Visibility Index Scorecard
   const gbpDisplay = ev.gbp?.rating ? `${ev.gbp.rating}★ (${ev.gbp.reviewCount || 0})` : "Unverified";
   const scorecardHtml = `
     <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E5E2DC;background:#FAF9F6;margin:18px 0 24px;">
@@ -306,7 +324,6 @@ function buildVisualModules(ws, ev, poIndex, geoProbe) {
     </table>
   `;
 
-  // Chart 2: AI-Search Share-of-Voice Horizontal Bar Chart
   const barRows = geoProbe.results.map((r) => {
     const barColor = r.isTarget ? "#14362B" : "#8A948F";
     const fillWidth = Math.max(4, r.pct);
@@ -330,6 +347,13 @@ function buildVisualModules(ws, ev, poIndex, geoProbe) {
     `;
   }).join("");
 
+  const leadersLine = geoProbe.actualLeaders?.length
+    ? `<div style="margin-top:10px;padding:10px 12px;background:#FAF9F6;border:1px solid #E5E2DC;font-size:12px;color:#141413;">
+         <strong style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#14362B;">FIRMS AI ACTUALLY RECOMMENDED INSTEAD:</strong>
+         ${geoProbe.actualLeaders.map((l) => `${l.name} (${l.hits}/5)`).join(" &middot; ")}
+       </div>`
+    : "";
+
   const geoChartHtml = `
     <div style="margin:24px 0;">
       <div style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:#14362B;margin-bottom:4px;">EXHIBIT A // LIVE AI-SEARCH CITATION SHARE</div>
@@ -337,17 +361,17 @@ function buildVisualModules(ws, ev, poIndex, geoProbe) {
       <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #141413;border-bottom:1px solid #E5E2DC;padding:8px 0;">
         ${barRows}
       </table>
+      ${leadersLine}
     </div>
   `;
 
-  // Chart 3: Side-by-Side Competitor Benchmark Matrix
   const targetGeo = geoProbe.results.find((r) => r.isTarget);
   const matrixRows = [
     {
       name: `${ws.target_company} (Target)`,
-      rating: ev.gbp?.rating ? `${ev.gbp.rating}★` : "—",
+      rating: ev.gbp?.rating ? `${ev.gbp.rating}★` : "Unverified",
       reviews: ev.gbp?.reviewCount ?? "—",
-      lowCount: ev.lowStarReviews.length,
+      lowCount: ev.gbp ? ev.lowStarReviews.length : "—",
       aiPct: `${targetGeo?.pct || 0}%`,
       isTarget: true
     },
@@ -355,9 +379,9 @@ function buildVisualModules(ws, ev, poIndex, geoProbe) {
       const rg = geoProbe.results.find((g) => g.name === r.name);
       return {
         name: r.name,
-        rating: r.rating ? `${r.rating}★` : "—",
-        reviews: r.reviewCount || "—",
-        lowCount: r.lowStarReviews.length,
+        rating: r.rating ? `${r.rating}★` : "Unverified",
+        reviews: r.rating ? r.reviewCount : "—",
+        lowCount: r.rating ? r.lowStarReviews.length : "—",
         aiPct: `${rg?.pct || 0}%`,
         isTarget: false
       };
@@ -406,17 +430,18 @@ Deterministic PO Visibility Index: ${poIndex.score}/100 (${poIndex.tier}) | Cate
 
 STRICT ANALYTICAL RULES:
 1. Ground EVERY claim, number, review quote, and URL strictly in the JSON evidence below. Never fabricate data.
-2. BANNED FILLER: Never write vague consultant advice like "conduct a gap analysis", "enhance strategies", "boost rankings", or "emulate competitors". Every executable move MUST name a concrete asset, page, schema, rival wedge, or review friction cluster found in the evidence.
-3. Return ONLY clean inner HTML using <h2>, <h3>, <p>, <ul>, <li>, <blockquote>, and <a href="..."> (inline-styled subtly for ivory editorial readability: headings in Georgia serif color #14362B, links in #14362B). NO markdown code fences, NO <html>/<body> wrappers.
-4. DO NOT repeat the Scorecard or Exhibit tables (the system injects them automatically).
-5. RETURN EXACTLY TWO MARKED BLOCKS separated by the exact string <!-- EXHIBITS_ANCHOR -->:
+2. MISSING DATA GUARDRAIL: If gbp is null or a rival's rating is null, NEVER claim they have a "clean reputation", "0 reviews", or "no negative sentiment". Explicitly state "External Google Business Profile not matched in live capture."
+3. BANNED FILLER: Never write vague consultant advice like "conduct a gap analysis", "enhance strategies", "boost rankings", or "emulate competitors". Every executable move MUST name a concrete asset, page, schema, rival wedge, or review friction cluster found in the evidence.
+4. Return ONLY clean inner HTML using <h2>, <h3>, <p>, <ul>, <li>, <blockquote>, and <a href="..."> (inline-styled subtly for ivory editorial readability: headings in Georgia serif color #14362B, links in #14362B). NO markdown code fences, NO <html>/<body> wrappers.
+5. DO NOT repeat the Scorecard or Exhibit tables (the system injects them automatically).
+6. RETURN EXACTLY TWO MARKED BLOCKS separated by the exact string <!-- EXHIBITS_ANCHOR -->:
    - ABOVE <!-- EXHIBITS_ANCHOR --> (SECTION I: EXECUTIVE BRIEF):
      * Core Verdict (3 sharp sentences citing the exact PO Index, AI Share-of-Voice %, SERP rank, and #1 structural gap).
      * Top 3 Immediate Executable Moves (numbered 1-3, each with a bold action title, exact target page/rival/metric, and expected commercial impact). ZERO sales pitch here.
    - BELOW <!-- EXHIBITS_ANCHOR --> (SECTION II: DEEP EVIDENCE & COUNTER-INTELLIGENCE):
-     * Competitor-by-Competitor Teardown (for each rival: positioning wedge, technical/offer advantage over target, verified review weaknesses, and clickable source URLs).
-     * Live Review & Third-Party Perception Audit (analyze exact 1–3★ Google reviews and third-party complaint threads found for target and rivals; if a party has 0 low-star reviews returned, state the exact review volume and what third-party SERP/complaint threads reveal instead).
-     * AI-Search (GEO) & SERP Displacement Analysis (explain WHY AI models and Google SERP are citing or ignoring the target based on the live brand comparison sample and organic results, naming the exact ranking domains).
+     * Competitor-by-Competitor Teardown (for each rival: positioning wedge, technical/offer advantage over target, verified 1–3★ review weaknesses or unverified status, and clickable source URLs).
+     * Live Review & Third-Party Perception Audit (quote exact 1–3★ Google reviews and third-party complaint threads found for target and rivals; cite exact GBP rating and review count).
+     * AI-Search (GEO) & SERP Displacement Analysis (name the exact firms in geoProbe.actualLeaders that AI recommended instead and the exact domains ranking in offerSerp, explaining why they are capturing visibility).
      * Do NOT write a closing sales section (the system appends the Direct or White-Label Execution Path automatically).
 
 EVIDENCE JSON:
@@ -451,7 +476,7 @@ async function runGeminiFaithfulnessAudit(draftHtml, ev, geoProbe) {
       body: JSON.stringify({
         contents: [{
           parts: [{
-            text: `Audit this HTML intelligence dossier against the raw evidence. Reply with ONE short line starting with "VERIFIED:" if all numbers/claims are grounded, or "FLAGGED:" followed by any ungrounded claim.\n\nDRAFT:\n${draftHtml.slice(0, 9000)}\n\nEVIDENCE:\n${JSON.stringify({ gbp: ev.gbp, lowStarCount: ev.lowStarReviews.length, geoProbe: geoProbe.results, rivals: ev.rivalSnapshots.map((r) => ({ name: r.name, rating: r.rating, reviews: r.reviewCount })) })}`
+            text: `Audit this HTML intelligence dossier against the raw evidence. Reply with ONE short line starting with "VERIFIED:" if all numbers/claims are grounded, or "FLAGGED:" followed by any ungrounded claim.\n\nDRAFT:\n${draftHtml.slice(0, 9000)}\n\nEVIDENCE:\n${JSON.stringify({ gbp: ev.gbp, lowStarCount: ev.lowStarReviews.length, geoProbe: geoProbe.results, actualLeaders: geoProbe.actualLeaders, rivals: ev.rivalSnapshots.map((r) => ({ name: r.name, rating: r.rating, reviews: r.reviewCount })) })}`
           }]
         }]
       })
@@ -507,7 +532,6 @@ function assembleFinalEmail(ws, ctx, account, ev, poIndex, geoProbe, bodyHtml, a
   return `
     <div style="background:#FAF9F6;padding:28px 14px;font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;color:#141413;">
       <div style="max-width:680px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E2DC;padding:34px 36px;">
-        <!-- Editorial Masthead -->
         <table width="100%" cellpadding="0" cellspacing="0" style="border-bottom:2px solid #14362B;padding-bottom:14px;margin-bottom:22px;">
           <tr>
             <td>
@@ -521,26 +545,20 @@ function assembleFinalEmail(ws, ctx, account, ev, poIndex, geoProbe, bodyHtml, a
           </tr>
         </table>
 
-        <!-- Scorecard -->
         ${scorecardHtml}
 
-        <!-- Section I: Executive Brief -->
         <div style="font-size:14.5px;line-height:1.7;color:#141413;">
           ${execPart}
         </div>
 
-        <!-- Exhibits: AI Share-of-Voice Bar Chart + Competitor Matrix -->
         ${exhibitsHtml}
 
-        <!-- Section II: Deep Evidence -->
         <div style="font-size:14.5px;line-height:1.7;color:#141413;">
           ${deepPart}
         </div>
 
-        <!-- Execution Paths -->
         ${executionBlock}
 
-        <!-- Verification & Confidentiality Footer -->
         <div style="margin-top:28px;padding-top:16px;border-top:1px solid #E5E2DC;font-family:'Courier New',monospace;font-size:11px;color:#5C5B57;line-height:1.6;">
           <strong style="color:#14362B;">VERIFICATION &amp; PROVENANCE STAMP:</strong>
           Audited against <strong>${ev.uniqueSourceCount}</strong> live public sources &middot;
