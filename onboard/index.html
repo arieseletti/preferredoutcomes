@@ -4,34 +4,187 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Private Onboarding Portal // Preferred Outcomes</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#14362B" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314362B'/%3E%3Ctext x='16' y='21.5' text-anchor='middle' fill='%23FAF9F6' font-family='Georgia,serif' font-size='13.5' font-weight='500' letter-spacing='0.4'%3EP/O%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
   <style>
-    :root { --bg: #0b0d10; --card: #13171d; --border: #252c37; --text: #e8edf2; --muted: #94a3b8; --accent: #c9a86a; }
+    :root {
+      --bg: #FAF9F6;
+      --surface: #FFFFFF;
+      --ink: #141413;
+      --muted: #5C5B57;
+      --green: #14362B;
+      --green-soft: #EEF3F1;
+      --border: #E5E2DC;
+      --danger: #8B2626;
+      --danger-soft: #FBF1F1;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; padding: 32px 16px; }
-    .wrap { max-width: 780px; margin: 0 auto; }
-    h1 { font-size: 1.65rem; letter-spacing: -0.02em; margin: 0 0 6px; }
-    .sub { color: var(--muted); font-size: 0.95rem; margin-bottom: 28px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 22px; margin-bottom: 20px; }
-    .card h2 { font-size: 1.1rem; margin: 0 0 14px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
-    label { display: block; font-weight: 600; font-size: 0.9rem; margin: 14px 0 4px; }
-    .why { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
-    input, textarea, select { width: 100%; background: #0d1015; border: 1px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: 6px; font-size: 0.95rem; }
-    textarea { min-height: 84px; resize: vertical; }
-    .btn { background: var(--accent); color: #0b0d10; border: none; padding: 13px 22px; border-radius: 6px; font-weight: 700; font-size: 0.95rem; cursor: pointer; width: 100%; margin-top: 10px; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .status { padding: 14px; border-radius: 8px; margin-bottom: 18px; background: #161d26; border: 1px solid var(--border); }
-    .ok { border-color: #22c55e; color: #86efac; }
-    .err { border-color: #ef4444; color: #fca5a5; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.6;
+      padding: 40px 18px 72px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    .masthead {
+      border-bottom: 2px solid var(--green);
+      padding-bottom: 18px;
+      margin-bottom: 28px;
+    }
+    .eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--green);
+      display: block;
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-family: "Newsreader", Georgia, serif;
+      font-weight: 500;
+      font-size: 2rem;
+      line-height: 1.2;
+      color: var(--green);
+      margin: 0 0 10px;
+    }
+    .sub { color: var(--muted); font-size: 0.95rem; margin: 0; max-width: 640px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 26px 28px;
+      margin-bottom: 22px;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 18px;
+    }
+    .card h2 {
+      font-family: "Newsreader", Georgia, serif;
+      font-weight: 500;
+      font-size: 1.3rem;
+      color: var(--green);
+      margin: 0;
+    }
+    .slot-tag {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 0.88rem;
+      color: var(--ink);
+      margin: 18px 0 3px;
+    }
+    .why {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 7px;
+      line-height: 1.45;
+    }
+    input, textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      padding: 11px 13px;
+      font-family: "Inter", sans-serif;
+      font-size: 0.94rem;
+      border-radius: 2px;
+      transition: border-color 0.15s ease;
+    }
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--green);
+      background: #FFFFFF;
+    }
+    textarea { min-height: 88px; resize: vertical; }
+    .btn {
+      background: var(--green);
+      color: #FAF9F6;
+      border: 1px solid var(--green);
+      padding: 14px 24px;
+      font-family: "Inter", sans-serif;
+      font-weight: 500;
+      font-size: 0.95rem;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 8px;
+      border-radius: 2px;
+    }
+    .btn:hover { background: #0E271F; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .status {
+      padding: 16px 20px;
+      margin-bottom: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--green);
+      font-size: 0.92rem;
+      color: var(--ink);
+    }
+    .status.ok {
+      background: var(--green-soft);
+      border-color: var(--green);
+      color: var(--green);
+    }
+    .status.err {
+      background: var(--danger-soft);
+      border-color: var(--danger);
+      border-left: 3px solid var(--danger);
+      color: var(--danger);
+    }
+    .covenant {
+      margin-top: 32px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .covenant strong {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink);
+      display: block;
+      margin-bottom: 4px;
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <h1>Preferred Outcomes // Intelligence Desk Onboarding</h1>
-    <p class="sub">Precision targeting prevents national noise from diluting your dossier. Complete each field below so our automated collection and cross-model verification engine locks onto your exact market.</p>
-    <div id="status" class="status">Loading your verified session...</div>
+    <header class="masthead">
+      <span class="eyebrow">PREFERRED OUTCOMES // INTELLIGENCE DESK</span>
+      <h1>Private Target Onboarding</h1>
+      <p class="sub">Precision targeting prevents national noise from diluting your dossier. Complete each field below so our automated collection and dual-model verification engine locks onto your exact market.</p>
+    </header>
+
+    <div id="status" class="status">Verifying your cleared session...</div>
+
     <form id="onboardForm" style="display:none;">
       <div id="wlBlock" class="card" style="display:none;">
-        <h2>White-Label Partner Configuration</h2>
+        <div class="card-head">
+          <h2>White-Label Partner Configuration</h2>
+          <span class="slot-tag">STRICT SEPARATION</span>
+        </div>
         <label for="brandName">Your Agency Brand Name</label>
         <span class="why">Why we need this: Replaces Preferred Outcomes headers on every client deliverable so reports ship strictly under your firm's identity.</span>
         <input id="brandName" placeholder="e.g., Northstar Digital Advisory" />
@@ -44,6 +197,11 @@
       <div id="workspacesContainer"></div>
       <button id="submitBtn" class="btn" type="submit">Lock Targets &amp; Initiate Intelligence Desk &rarr;</button>
     </form>
+
+    <footer class="covenant">
+      <strong>Confidentiality Covenant</strong>
+      Client watchlists, diagnostic findings, and recurring briefs are held in strict confidence and are never shared or cross-referenced. White-label partner accounts and their underlying client rosters are strictly separated at both the data and delivery layer.
+    </footer>
   </div>
 
   <script>
@@ -52,7 +210,6 @@
     const statusEl = document.getElementById("status");
     const formEl = document.getElementById("onboardForm");
     const wsContainer = document.getElementById("workspacesContainer");
-    let sessionData = null;
 
     async function init() {
       if (!sessionId) { statusEl.className = "status err"; statusEl.textContent = "Missing session_id in URL."; return; }
@@ -60,13 +217,12 @@
         const res = await fetch(`/api/onboard/session?session_id=${encodeURIComponent(sessionId)}`);
         const data = await res.json();
         if (!res.ok) { statusEl.className = "status err"; statusEl.textContent = data.error || "Session not found."; return; }
-        sessionData = data;
         if (data.onboarding_completed) {
           statusEl.className = "status ok";
-          statusEl.textContent = "Onboarding is already complete for this session. Your intelligence desk is active.";
+          statusEl.innerHTML = "<strong>Desk Initiated.</strong> Onboarding is already complete for this session. Your intelligence dossier is queued for dispatch.";
           return;
         }
-        statusEl.textContent = `Verified: ${data.company_name || data.contact_email} — ${data.seat_limit} isolated location/seat slot(s) ready.`;
+        statusEl.innerHTML = `<strong>Session Verified:</strong> ${data.company_name || data.contact_email} &mdash; ${data.seat_limit} isolated ${data.account_type === "white_label" ? "client seat" : "location"} slot(s) provisioned.`;
         if (data.account_type === "white_label") document.getElementById("wlBlock").style.display = "block";
 
         for (let i = 0; i < data.seat_limit; i++) {
@@ -74,9 +230,12 @@
           card.className = "card ws-card";
           const label = data.account_type === "white_label" ? `Client Seat #${i + 1}` : (data.seat_limit > 1 ? `Location / Branch #${i + 1}` : "Primary Target Configuration");
           card.innerHTML = `
-            <h2>${label}</h2>
+            <div class="card-head">
+              <h2>${label}</h2>
+              <span class="slot-tag">SLOT ${i + 1} OF ${data.seat_limit}</span>
+            </div>
             <label>Target Company / Branch Name *</label>
-            <span class="why">Why we need this: Anchors brand-mention tracking, news triggers, and executive summaries.</span>
+            <span class="why">Why we need this: Anchors brand-mention tracking, AI-search citation probes, and executive summaries.</span>
             <input class="ws-company" required value="${i === 0 && data.account_type !== 'white_label' ? (data.company_name || '') : ''}" placeholder="e.g., Apex Dental — Newmarket" />
 
             <label>Exact Location or Target URL *</label>
@@ -88,7 +247,7 @@
             <input class="ws-gbp" placeholder="e.g., Apex Dental Clinic Newmarket" />
 
             <label>Target Market / Geography *</label>
-            <span class="why">Why we need this: Isolates regional search rankings, AI-search (ChatGPT/Perplexity) local recommendations, and local buyer sentiment.</span>
+            <span class="why">Why we need this: Isolates regional search rankings, AI-search (ChatGPT/Perplexity/Gemini) local recommendations, and local buyer sentiment.</span>
             <input class="ws-market" required placeholder="e.g., Newmarket & Aurora, ON (or National — Canada)" />
 
             <label>Primary High-Margin Service / Offer *</label>
@@ -96,7 +255,7 @@
             <input class="ws-offer" required placeholder="e.g., Cosmetic Veneers & Invisalign (or B2B Technical SEO)" />
 
             <label>Competitor Watchlist (Up to 5 Rivals — One URL per Line)</label>
-            <span class="why">Why we need this: Locks side-by-side teardowns and review-gap comparisons onto the exact rivals taking your market share.</span>
+            <span class="why">Why we need this: Locks side-by-side teardowns, AI Share-of-Voice benchmarks, and review-gap comparisons onto the exact rivals taking your share.</span>
             <textarea class="ws-rivals" placeholder="https://rival1.com&#10;https://rival2.com&#10;https://rival3.com"></textarea>
 
             <label>Delivery Email(s) (Comma-Separated)</label>
@@ -145,7 +304,7 @@
       if (res.ok) {
         formEl.style.display = "none";
         statusEl.className = "status ok";
-        statusEl.textContent = `Confirmed. ${out.workspaces_created} isolated intelligence workspace(s) activated. Your first dossier is queued for dispatch.`;
+        statusEl.innerHTML = `<strong>Confirmed.</strong> ${out.workspaces_created} isolated intelligence workspace(s) activated. Automated collection and dual-model verification are now queued—your first dossier will dispatch to your inbox shortly.`;
       } else {
         btn.disabled = false; btn.textContent = "Lock Targets & Initiate Intelligence Desk →";
         statusEl.className = "status err";
