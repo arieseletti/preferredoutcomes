@@ -597,7 +597,7 @@ async function runFulfillment() {
     }
 
     if (ws.schedule === "one_time") {
-      await d1Query(`UPDATE workspaces SET status = 'delivered' WHERE workspace_id = ?`, [ws.workspace_id]);
+      await d1Query(`UPDATE workspaces SET status = 'completed' WHERE workspace_id = ?`, [ws.workspace_id]);
     }
   }
 }
