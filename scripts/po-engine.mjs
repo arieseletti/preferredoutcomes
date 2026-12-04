@@ -298,7 +298,29 @@ async function runFulfillment() {
   }
 }
 
-runFulfillment().catch((err) => {
+async function main() {
+  const mode = (process.argv[2] || process.env.PO_MODE || "fulfill").toLowerCase();
+  console.log(`[PO Engine] Starting in mode: ${mode}`);
+
+  switch (mode) {
+    case "fulfill":
+      await runFulfillment();
+      break;
+    case "lifecycle":
+      console.log("[PO Engine] Lifecycle mode standby — awaiting post-test activation.");
+      break;
+    case "outreach":
+      console.log("[PO Engine] Outreach mode standby — awaiting Dec 3-18 spec wiring.");
+      break;
+    case "sitemap":
+      console.log("[PO Engine] Sitemap mode standby.");
+      break;
+    default:
+      console.log(`[PO Engine] Unknown mode "${mode}" — exiting cleanly.`);
+  }
+}
+
+main().catch((err) => {
   console.error("[PO Engine Fatal]", err);
   process.exit(1);
 });
