@@ -1,23 +1,96 @@
-if (email) {
-      await sendResendEmail(env, {
-        to: email,
-        subject: "Preferred Outcomes — Private Onboarding Portal",
-        html: `
-          <div style="background:#FAF9F6;padding:32px 16px;font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;color:#141413;">
-            <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E2DC;padding:32px 36px;">
-              <div style="border-bottom:2px solid #14362B;padding-bottom:14px;margin-bottom:24px;">
-                <div style="font-family:'Courier New',monospace;font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#14362B;">PREFERRED OUTCOMES // INTELLIGENCE DESK</div>
-                <h1 style="font-family:Georgia,'Times New Roman',serif;font-weight:500;font-size:24px;color:#14362B;margin:8px 0 0;">Desk Provisioned — Lock Your Targets</h1>
-              </div>
-              <p style="font-size:15px;line-height:1.65;margin:0 0 16px;">Your engagement with Preferred Outcomes has been cleared and your isolated workspace is provisioned.</p>
-              <p style="font-size:15px;line-height:1.65;margin:0 0 24px;">Use the private portal below to submit your exact target/branch URL, Google Business Profile name, target market, and competitor watchlist. Automated collection and dual-model verification begin immediately upon submission.</p>
-              <a href="${siteUrl}/onboard/?session_id=${session.id}" style="display:inline-block;background:#14362B;color:#FAF9F6;text-decoration:none;padding:13px 24px;font-size:14px;font-weight:600;border-radius:2px;">Open Private Onboarding Portal &rarr;</a>
-              <div style="margin-top:28px;padding-top:16px;border-top:1px solid #E5E2DC;font-size:12px;color:#5C5B57;line-height:1.5;">
-                <strong style="color:#141413;text-transform:uppercase;letter-spacing:0.8px;font-size:10px;">Confidentiality Covenant</strong><br/>
-                All submitted targets, watchlists, and resulting dossiers are held in strict confidence and never shared or cross-referenced.
-              </div>
-            </div>
-          </div>
-        `
-      });
+// ============================================================================
+// PREFERRED OUTCOMES // INTELLIGENCE DESK — CLOUDFLARE WORKER
+// Dynamic Stripe Pricing + 35% Multi-Location Extension + Editorial Email
+// ============================================================================
+
+const CATALOG_MAP = {
+  // --- 11 Core Homepage Services ---
+  "svc-teardown":           { name: "Competitor & Market Teardown",             type: "one_time",  amountCents: 100000 },
+  "svc-weekly-brief":       { name: "Weekly Competitor Brief",                  type: "recurring", amountCents: 100000, interval: "month" },
+  "svc-disruption":         { name: "Live Disruption & Trigger Radar",          type: "recurring", amountCents: 75000,  interval: "month" },
+  "svc-local-audit":        { name: "Local Business & Venue Audit",             type: "one_time",  amountCents: 40000  },
+  "svc-geo-audit":          { name: "AI-Search (GEO) Visibility Audit",         type: "one_time",  amountCents: 45000  },
+  "svc-mirror-audit":       { name: "The 'Mirror' Perception Audit",            type: "one_time",  amountCents: 65000  },
+  "svc-sentinel":           { name: "Continuous Sentiment & Crisis Sentinel",   type: "recurring", amountCents: 50000,  interval: "month" },
+  "svc-employer-diligence": { name: "Executive & Employer Diligence",           type: "one_time",  amountCents: 35000  },
+  "svc-target-osint":       { name: "Acquisition, Vendor & Site OSINT Dossier", type: "one_time",  amountCents: 120000 },
+  "svc-wl-single":          { name: "Single-Track White-Label Desk (5 Seats)",  type: "recurring", amountCents: 150000, interval: "month" },
+  "svc-wl-full":            { name: "Full-Desk White-Label Partner (10 Seats)", type: "recurring", amountCents: 450000, interval: "month" },
+
+  // --- Off-Menu Recurring, Seasonal & High-Ticket Apex Kits ---
+  "off-quarterly-pulse":    { name: "Quarterly Pulse Audit",                    type: "recurring", amountCents: 90000,  interval: "month", intervalCount: 3 },
+  "off-year-end":           { name: "Annual / Year-End Strategic Benchmark",    type: "one_time",  amountCents: 180000 },
+  "apex-rival-displacement":{ name: "Rival Displacement Kit",                   type: "one_time",  amountCents: 250000 },
+  "apex-geo-takeover":      { name: "AI-Search Takeover Sprint",                type: "one_time",  amountCents: 300000 },
+  "apex-negotiation-file":  { name: "Negotiation Leverage Counter-File",        type: "one_time",  amountCents: 350000 },
+
+  // --- Annual Prepay Variants (12 Months for 10) ---
+  "yr-weekly-brief":        { name: "Weekly Competitor Brief (Annual Prepay)",  type: "recurring", amountCents: 1000000, interval: "year" },
+  "yr-disruption":          { name: "Live Disruption Radar (Annual Prepay)",    type: "recurring", amountCents: 750000,  interval: "year" },
+  "yr-sentinel":            { name: "Sentiment Sentinel (Annual Prepay)",       type: "recurring", amountCents: 500000,  interval: "year" },
+  "yr-wl-single":           { name: "Single-Track White-Label (Annual Prepay)", type: "recurring", amountCents: 1500000, interval: "year" },
+  "yr-wl-full":             { name: "Full-Desk White-Label (Annual Prepay)",    type: "recurring", amountCents: 4500000, interval: "year" }
+};
+
+const COUPON_2_RECURRING = "PO_MULTI_10";
+const COUPON_3_RECURRING = "PO_MULTI_15";
+const EXTRA_LOCATION_MULTIPLIER = 0.65; // 35% off Multi-Location Extension Rate
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "https://preferredoutcomes.org",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type"
+};
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
+      return new Response(null, { headers: CORS_HEADERS });
     }
+    if (url.pathname === "/api/checkout" && request.method === "POST") return handleCheckout(request, env);
+    if (url.pathname === "/api/pay" && request.method === "GET") return handleOneClickPay(url, env);
+    if (url.pathname === "/api/webhook/stripe" && request.method === "POST") return handleStripeWebhook(request, env);
+    if (url.pathname === "/api/onboard/session" && request.method === "GET") return handleGetOnboardSession(url, env);
+    if (url.pathname === "/api/onboard/submit" && request.method === "POST") return handleSubmitOnboard(request, env);
+    return env.ASSETS.fetch(request);
+  }
+};
+
+function appendDynamicLineItems(form, serviceKeys, locationCount = 1) {
+  let idx = 0;
+  const extraLocations = Math.max(0, locationCount - 1);
+
+  for (const key of serviceKeys) {
+    const item = CATALOG_MAP[key];
+    // Primary Location (100% — covers primary brand architecture & scoring setup)
+    form.append(`line_items[${idx}][price_data][currency]`, "usd"); form.append(`line_items[${idx}][price_data][unit_amount]`, String(item.amountCents));
+    form.append(`line_items[${idx}][price_data][product_data][name]`, item.name); if (item.type === "recurring") { form.append(`line_items[${idx}][price_data][recurring][interval]`, item.interval || "month");
+      if (item.intervalCount) form.append(`line_items[${idx}][price_data][recurring][interval_count]`, String(item.intervalCount)); } form.append(`line_items[${idx}][quantity]`, "1");
+    idx++;
+
+    // Additional Locations (35% off Multi-Location Extension Rate for non-WL services)
+    const isWL = key.includes("wl-");
+    if (extraLocations > 0 && !isWL && item.type === "one_time") {
+      const extCents = Math.round(item.amountCents * EXTRA_LOCATION_MULTIPLIER);
+      form.append(`line_items[${idx}][price_data][currency]`, "usd"); form.append(`line_items[${idx}][price_data][unit_amount]`, String(extCents));
+      form.append(`line_items[${idx}][price_data][product_data][name]`, `${item.name} — Multi-Location Extension (35% Off)`);
+      form.append(`line_items[\${idx}][quantity]`, String(extraLocations));
+      idx++;
+    }
+  }
+}
+
+async function handleCheckout(request, env) {
+  try {
+    const { name, email, company, context, services, location_count } = await request.json();
+    const locCount = Math.max(1, Math.min(25, parseInt(location_count || "1", 10)));
+
+    if (!name || !email || !company || !Array.isArray(services) || services.length === 0) {
+      return jsonResponse({ error: "Missing required fields or service selection." }, 400);
+    }
+
+    if (services.includes("svc-license")) {
+      await sendResendEmail(env, {
+        to: "desk@preferredoutcomes.org",
+        subject: `Turnkey Licensing Inquiry — ${company}`, html: `<p><strong>Principal:</strong> ${escapeHtml(name)}<br><strong>Email:</strong> ${escapeHtml(email)}<br><strong>Company:</strong>${escapeHtml(company)}<br><strong>Context:
