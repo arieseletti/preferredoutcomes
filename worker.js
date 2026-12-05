@@ -1,10 +1,14 @@
 // ============================================================================
 // PREFERRED OUTCOMES // INTELLIGENCE DESK — CLOUDFLARE WORKER
-// Dynamic Stripe Pricing + 35% Multi-Location Extension + Editorial Email
+// Dynamic Stripe Pricing + 35% Multi-Location + White-Label Isolation
+// + 21-Day Pilot + Partner ?ref= Tracking + Inbound Reply Reader + /desk/ API
 // ============================================================================
 
+const OUTREACH_FROM = "Preferred Outcomes Desk <desk@preferredoutcomesdesk.com>";
+const AUTO_SEND_WARM = true;
+
 const CATALOG_MAP = {
-  // --- 11 Core Homepage Services ---
+  // --- Core Homepage Services ---
   "svc-teardown":           { name: "Competitor & Market Teardown",             type: "one_time",  amountCents: 100000 },
   "svc-weekly-brief":       { name: "Weekly Competitor Brief",                  type: "recurring", amountCents: 100000, interval: "month" },
   "svc-disruption":         { name: "Live Disruption & Trigger Radar",          type: "recurring", amountCents: 75000,  interval: "month" },
@@ -15,6 +19,7 @@ const CATALOG_MAP = {
   "svc-employer-diligence": { name: "Executive & Employer Diligence",           type: "one_time",  amountCents: 35000  },
   "svc-target-osint":       { name: "Acquisition, Vendor & Site OSINT Dossier", type: "one_time",  amountCents: 120000 },
   "svc-wl-single":          { name: "Single-Track White-Label Desk (5 Seats)",  type: "recurring", amountCents: 150000, interval: "month" },
+  "svc-wl-full-5":          { name: "Full-Desk Boutique Partner (5 Seats)",     type: "recurring", amountCents: 250000, interval: "month" },
   "svc-wl-full":            { name: "Full-Desk White-Label Partner (10 Seats)", type: "recurring", amountCents: 450000, interval: "month" },
 
   // --- Off-Menu Recurring, Seasonal & High-Ticket Apex Kits ---
@@ -29,6 +34,7 @@ const CATALOG_MAP = {
   "yr-disruption":          { name: "Live Disruption Radar (Annual Prepay)",    type: "recurring", amountCents: 750000,  interval: "year" },
   "yr-sentinel":            { name: "Sentiment Sentinel (Annual Prepay)",       type: "recurring", amountCents: 500000,  interval: "year" },
   "yr-wl-single":           { name: "Single-Track White-Label (Annual Prepay)", type: "recurring", amountCents: 1500000, interval: "year" },
+  "yr-wl-full-5":           { name: "Full-Desk Boutique 5-Seat (Annual Prepay)",type: "recurring", amountCents: 2500000, interval: "year" },
   "yr-wl-full":             { name: "Full-Desk White-Label (Annual Prepay)",    type: "recurring", amountCents: 4500000, interval: "year" }
 };
 
@@ -53,7 +59,67 @@ export default {
     if (url.pathname === "/api/webhook/stripe" && request.method === "POST") return handleStripeWebhook(request, env);
     if (url.pathname === "/api/onboard/session" && request.method === "GET") return handleGetOnboardSession(url, env);
     if (url.pathname === "/api/onboard/submit" && request.method === "POST") return handleSubmitOnboard(request, env);
+    if (url.pathname === "/api/onboard/pilot" && request.method === "POST") return handlePilotOnboard(request, env);
+
+    // /desk/ Dashboard APIs
+    if (url.pathname === "/api/desk/replies" && request.method === "GET") return handleGetPendingReplies(env);
+    if (url.pathname === "/api/desk/replies/approve" && request.method === "POST") return handleApproveReply(request, env);
+    if (url.pathname === "/api/desk/replies/revise" && request.method === "POST") return handleReviseReply(request, env);
+    if (url.pathname === "/api/desk/partners" && request.method === "GET") return handleGetPartners(env);
+
     return env.ASSETS.fetch(request);
+  },
+
+  // --- INBOUND REPLY READER (Cloudflare Email Routing -> Worker) ---
+  async email(message, env, ctx) {
+    const fromEmail = (message.from || "").toLowerCase();
+    const subject = message.headers.get("subject") || "(No Subject)";
+    const rawText = await new Response(message.raw).text();
+    const bodyText = rawText.split(/\r?\n\r?\n/).slice(1).join("\n\n").slice(0, 4000).trim();
+
+    const prompt = `You are the B2B Desk Analyst for Preferred Outcomes.
+Classify this inbound prospect reply into ONE intent: HOT_READY, WARM_SEND_IT, QUESTION, NOT_NOW, UNSUBSCRIBE, OTHER.
+Then write a concise, plain-text reply (max 80 words, zero fluff, signed "Preferred Outcomes Desk").
+If WARM_SEND_IT or HOT_READY for an agency, include their 21-Day Pilot link: https://preferredoutcomes.org/onboard/?pilot=true
+Return strict JSON: {"intent":"...", "draft":"..."}
+
+From: ${fromEmail}
+Subject: ${subject}
+Body:
+${bodyText}`;
+
+    const aiRes = await callGeminiJSON(env.GEMINI_API_KEY, prompt);
+    const intent = ["HOT_READY", "WARM_SEND_IT", "QUESTION", "NOT_NOW", "UNSUBSCRIBE", "OTHER"].includes(aiRes.intent)
+      ? aiRes.intent
+      : "OTHER";
+    const draftedReply = (aiRes.draft || "").trim();
+    const replyId = crypto.randomUUID();
+    const approvalToken = crypto.randomUUID();
+
+    if (intent === "UNSUBSCRIBE") {
+      await env.DB.prepare(`UPDATE outreach_prospects SET outreach_status='unsubscribed', reply_sentiment='unsubscribe' WHERE contact_email=?`)
+        .bind(fromEmail).run().catch(() => {});
+      await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'suppressed')`)
+        .bind(replyId, fromEmail, subject, bodyText, intent, "", approvalToken).run();
+      return;
+    }
+
+    if (AUTO_SEND_WARM && intent === "WARM_SEND_IT" && draftedReply) {
+      await sendResendPlainText(env, {
+        from: OUTREACH_FROM,
+        to: fromEmail,
+        subject: subject.startsWith("Re:") ? subject : `Re: ${subject}`,
+        text: draftedReply
+      });
+      await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'sent')`)
+        .bind(replyId, fromEmail, subject, bodyText, intent, draftedReply, approvalToken).run();
+      await logDeskEvent(env.DB, "auto_reply_sent", fromEmail, `Auto-sent WARM reply to ${fromEmail}`);
+      return;
+    }
+
+    await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'pending_approval')`)
+      .bind(replyId, fromEmail, subject, bodyText, intent, draftedReply, approvalToken).run();
+    await logDeskEvent(env.DB, "reply_pending", fromEmail, `New ${intent} reply from ${fromEmail} awaiting review`);
   }
 };
 
@@ -63,7 +129,6 @@ function appendDynamicLineItems(form, serviceKeys, locationCount = 1) {
 
   for (const key of serviceKeys) {
     const item = CATALOG_MAP[key];
-    // Primary Location (100% — covers primary brand architecture & scoring setup)
     form.append(`line_items[${idx}][price_data][currency]`, "usd");
     form.append(`line_items[${idx}][price_data][unit_amount]`, String(item.amountCents));
     form.append(`line_items[${idx}][price_data][product_data][name]`, item.name);
@@ -74,7 +139,6 @@ function appendDynamicLineItems(form, serviceKeys, locationCount = 1) {
     form.append(`line_items[${idx}][quantity]`, "1");
     idx++;
 
-    // Additional Locations (35% off Multi-Location Extension Rate for non-WL services)
     const isWL = key.includes("wl-");
     if (extraLocations > 0 && !isWL && item.type === "one_time") {
       const extCents = Math.round(item.amountCents * EXTRA_LOCATION_MULTIPLIER);
@@ -89,8 +153,9 @@ function appendDynamicLineItems(form, serviceKeys, locationCount = 1) {
 
 async function handleCheckout(request, env) {
   try {
-    const { name, email, company, context, services, location_count } = await request.json();
+    const { name, email, company, context, services, location_count, ref_partner } = await request.json();
     const locCount = Math.max(1, Math.min(25, parseInt(location_count || "1", 10)));
+    const refClean = (ref_partner || "").trim().toLowerCase().slice(0, 64);
 
     if (!name || !email || !company || !Array.isArray(services) || services.length === 0) {
       return jsonResponse({ error: "Missing required fields or service selection." }, 400);
@@ -100,7 +165,7 @@ async function handleCheckout(request, env) {
       await sendResendEmail(env, {
         to: "desk@preferredoutcomes.org",
         subject: `Turnkey Licensing Inquiry — ${company}`,
-        html: `<p><strong>Principal:</strong> ${escapeHtml(name)}<br><strong>Email:</strong> ${escapeHtml(email)}<br><strong>Company:</strong> ${escapeHtml(company)}<br><strong>Context:</strong> ${escapeHtml(context || "None")}</p>`
+        html: `<p><strong>Principal:</strong> ${escapeHtml(name)}<br><strong>Email:</strong> ${escapeHtml(email)}<br><strong>Company:</strong> ${escapeHtml(company)}<br><strong>Partner Ref:</strong> ${escapeHtml(refClean || "direct")}<br><strong>Context:</strong> ${escapeHtml(context || "None")}</p>`
       });
       return jsonResponse({ mode: "inquiry", message: "Licensing inquiry received." });
     }
@@ -132,6 +197,7 @@ async function handleCheckout(request, env) {
     form.append("metadata[location_count]", String(locCount));
     form.append("metadata[highest_one_time_id]", highestOneTimeId);
     form.append("metadata[highest_one_time_cents]", String(highestOneTimeCents));
+    form.append("metadata[ref_partner]", refClean || "direct");
     form.append("metadata[context]", (context || "").slice(0, 450));
 
     appendDynamicLineItems(form, validServices, locCount);
@@ -156,6 +222,7 @@ async function handleOneClickPay(url, env) {
   const skuParam = url.searchParams.get("sku") || "";
   const email = url.searchParams.get("email") || "";
   const company = url.searchParams.get("company") || "";
+  const refClean = (url.searchParams.get("ref") || "").trim().toLowerCase().slice(0, 64);
   const locCount = Math.max(1, Math.min(25, parseInt(url.searchParams.get("locations") || "1", 10)));
   const skus = skuParam.split(",").map((s) => s.trim()).filter((s) => CATALOG_MAP[s]);
   if (!skus.length) return new Response("Invalid or missing service SKU.", { status: 400 });
@@ -176,6 +243,7 @@ async function handleOneClickPay(url, env) {
   form.append("metadata[location_count]", String(locCount));
   form.append("metadata[highest_one_time_id]", highestOneTimeId);
   form.append("metadata[highest_one_time_cents]", String(highestOneTimeCents));
+  form.append("metadata[ref_partner]", refClean || "direct");
 
   appendDynamicLineItems(form, skus, locCount);
 
@@ -206,26 +274,28 @@ async function handleStripeWebhook(request, env) {
     const locCount = Math.max(1, parseInt(meta.location_count || "1", 10));
     const highestOneTimeCents = parseInt(meta.highest_one_time_cents || "0", 10);
     const highestOneTimeId = meta.highest_one_time_id || "";
+    const refPartner = (meta.ref_partner || "").trim().toLowerCase();
 
     const isWhiteLabel = services.some((s) => s.includes("wl-"));
-    const baseSeatLimit = services.some((s) => s.includes("wl-full")) ? 10 : isWhiteLabel ? 5 : 1;
+    const baseSeatLimit = services.some((s) => s === "svc-wl-full" || s === "yr-wl-full") ? 10 : isWhiteLabel ? 5 : 1;
     const seatLimit = Math.max(baseSeatLimit, locCount);
 
     await env.DB.prepare(`
       INSERT INTO accounts (
         account_id, account_type, stripe_customer_id, stripe_checkout_session_id,
-        contact_name, contact_email, company_name, purchased_services_json, seat_limit
+        contact_name, contact_email, company_name, purchased_services_json, seat_limit, ref_partner
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(stripe_customer_id) DO UPDATE SET
         stripe_checkout_session_id = excluded.stripe_checkout_session_id,
         purchased_services_json = excluded.purchased_services_json,
         seat_limit = MAX(accounts.seat_limit, excluded.seat_limit),
+        ref_partner = COALESCE(NULLIF(excluded.ref_partner, ''), accounts.ref_partner),
         onboarding_completed = 0
     `).bind(
       crypto.randomUUID(), isWhiteLabel ? "white_label" : "direct", customerId, session.id,
       meta.contact_name || session.customer_details?.name || "", email, meta.company_name || "",
-      JSON.stringify(services), seatLimit
+      JSON.stringify(services), seatLimit, refPartner === "direct" ? "" : refPartner
     ).run();
 
     if (highestOneTimeCents > 0) {
@@ -265,31 +335,17 @@ async function handleStripeWebhook(request, env) {
       await sendResendEmail(env, {
         to: email,
         subject: "Preferred Outcomes — Private Onboarding Portal",
-        html: `
-          <div style="background:#FAF9F6;padding:32px 16px;font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;color:#141413;">
-            <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E2DC;padding:32px 36px;">
-              <div style="border-bottom:2px solid #14362B;padding-bottom:14px;margin-bottom:24px;">
-                <div style="font-family:'Courier New',monospace;font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#14362B;">PREFERRED OUTCOMES // INTELLIGENCE DESK</div>
-                <h1 style="font-family:Georgia,'Times New Roman',serif;font-weight:500;font-size:24px;color:#14362B;margin:8px 0 0;">Desk Provisioned — Lock Your Targets</h1>
-              </div>
-              <p style="font-size:15px;line-height:1.65;margin:0 0 16px;">Your engagement with Preferred Outcomes has been cleared and your isolated workspace is provisioned.</p>
-              <p style="font-size:15px;line-height:1.65;margin:0 0 24px;">Use the private portal below to submit your exact target/branch URL, Google Business Profile name, target market, and competitor watchlist. Automated collection and dual-model verification begin immediately upon submission.</p>
-              <a href="${siteUrl}/onboard/?session_id=${session.id}" style="display:inline-block;background:#14362B;color:#FAF9F6;text-decoration:none;padding:13px 24px;font-size:14px;font-weight:600;border-radius:2px;">Open Private Onboarding Portal &rarr;</a>
-              <div style="margin-top:28px;padding-top:16px;border-top:1px solid #E5E2DC;font-size:12px;color:#5C5B57;line-height:1.5;">
-                <strong style="color:#141413;text-transform:uppercase;letter-spacing:0.8px;font-size:10px;">Confidentiality Covenant</strong><br/>
-                All submitted targets, watchlists, and resulting dossiers are held in strict confidence and never shared or cross-referenced.
-              </div>
-            </div>
-          </div>
-        `
+        html: `<p>Thank you for initiating your desk with Preferred Outcomes.</p><p>Submit your exact branch/target URLs, Google Business Profile name, target market, and competitor watchlist securely here:</p><p><a href="${siteUrl}/onboard/?session_id=${session.id}">Open Private Onboarding Portal &rarr;</a></p>`
       });
     }
+
+    await logDeskEvent(env.DB, "sale_completed", meta.company_name || email, `New checkout ($${((session.amount_total || 0) / 100).toFixed(0)}) via ${refPartner || "direct"}`);
 
     if (env.MAKE_WEBHOOK_URL) {
       await fetch(env.MAKE_WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event: "sale_completed", amount_usd: (session.amount_total || 0) / 100, email, company: meta.company_name || "", services, locations: locCount })
+        body: JSON.stringify({ event: "sale_completed", amount_usd: (session.amount_total || 0) / 100, email, company: meta.company_name || "", services, locations: locCount, ref_partner: refPartner || "direct" })
       }).catch(() => {});
     }
   }
@@ -359,13 +415,13 @@ async function handleGetOnboardSession(url, env) {
 
 async function handleSubmitOnboard(request, env) {
   try {
-    const { session_id, brand_name, agency_services, workspaces } = await request.json();
+    const { session_id, brand_name, brand_accent, agency_services, ref_partner, workspaces } = await request.json();
     if (!session_id || !Array.isArray(workspaces) || workspaces.length === 0) {
       return jsonResponse({ error: "Missing session or workspace details." }, 400);
     }
 
     const account = await env.DB.prepare(`
-      SELECT account_id, account_type, contact_email, purchased_services_json, seat_limit
+      SELECT account_id, account_type, contact_email, purchased_services_json, seat_limit, ref_partner
       FROM accounts WHERE stripe_checkout_session_id = ?
     `).bind(session_id).first();
 
@@ -373,22 +429,33 @@ async function handleSubmitOnboard(request, env) {
 
     const allowedWorkspaces = workspaces.slice(0, account.seat_limit);
     const purchasedServices = JSON.parse(account.purchased_services_json || "[]");
+    const finalRef = (account.ref_partner || ref_partner || "").trim().toLowerCase();
+
+    // Calculate monthly value in USD for partner ledger
+    const monthlyValueUsd = Math.round(
+      purchasedServices.reduce((sum, id) => {
+        const item = CATALOG_MAP[id];
+        if (!item || item.type !== "recurring") return sum;
+        return sum + (item.interval === "year" ? item.amountCents / 1200 : item.amountCents / 100);
+      }, 0)
+    );
 
     if (account.account_type === "white_label" && brand_name) {
       await env.DB.prepare(`UPDATE accounts SET brand_name = ? WHERE account_id = ?`)
         .bind(brand_name.trim(), account.account_id).run();
     }
 
-    for (const ws of allowedWorkspaces) {
+    for (let i = 0; i < allowedWorkspaces.length; i++) {
+      const ws = allowedWorkspaces[i];
       const servicesForWs = Array.isArray(ws.services) && ws.services.length > 0 ? ws.services : purchasedServices;
       const hasRecurring = servicesForWs.some((id) => CATALOG_MAP[id]?.type === "recurring");
       const schedule = hasRecurring ? "weekly_mon" : "one_time";
 
-      // Store precision targeting fields cleanly as JSON inside context_notes (zero schema migration)
       const structuredContext = JSON.stringify({
         target_market: (ws.target_market || "").trim(),
         gbp_name: (ws.gbp_name || ws.target_company || "").trim(),
         primary_offer: (ws.primary_offer || "").trim(),
+        brand_accent: (brand_accent || "#14362B").trim(),
         agency_services: account.account_type === "white_label" ? (agency_services || "").trim() : "",
         notes: (ws.context_notes || "").trim()
       });
@@ -397,13 +464,14 @@ async function handleSubmitOnboard(request, env) {
         INSERT INTO workspaces (
           workspace_id, parent_account_id, target_company, target_url,
           competitor_urls_json, active_services_json, delivery_emails_json,
-          locale, timezone, schedule, context_notes, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')
+          locale, timezone, schedule, context_notes, ref_partner, monthly_value, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')
       `).bind(
         crypto.randomUUID(), account.account_id, (ws.target_company || "").trim(), (ws.target_url || "").trim(),
         JSON.stringify((ws.competitor_urls || []).slice(0, 5)), JSON.stringify(servicesForWs),
         JSON.stringify(ws.delivery_emails?.length ? ws.delivery_emails : [account.contact_email]),
-        ws.locale || "en-US", ws.timezone || "America/New_York", schedule, structuredContext
+        ws.locale || "en-US", ws.timezone || "America/New_York", schedule, structuredContext,
+        finalRef, i === 0 ? monthlyValueUsd : 0
       ).run();
     }
 
@@ -412,13 +480,169 @@ async function handleSubmitOnboard(request, env) {
     await sendResendEmail(env, {
       to: "desk@preferredoutcomes.org",
       subject: `Onboarding Complete — ${account.account_type.toUpperCase()} (${allowedWorkspaces.length} workspace${allowedWorkspaces.length > 1 ? "s" : ""})`,
-      html: `<p>Account <strong>${escapeHtml(account.contact_email)}</strong> completed onboarding with ${allowedWorkspaces.length} isolated workspace(s). Ready for fulfillment.</p>`
+      html: `<p>Account <strong>${escapeHtml(account.contact_email)}</strong> completed onboarding with ${allowedWorkspaces.length} isolated workspace(s). Partner ref: <strong>${escapeHtml(finalRef || "direct")}</strong>.</p>`
     });
 
     return jsonResponse({ ok: true, workspaces_created: allowedWorkspaces.length });
   } catch (err) {
     return jsonResponse({ error: "Unable to save onboarding details." }, 500);
   }
+}
+
+async function handlePilotOnboard(request, env) {
+  try {
+    const { agency_email, contact_name, brand_name, brand_accent, agency_services, ref_partner, workspaces } = await request.json();
+    if (!agency_email || !contact_name || !Array.isArray(workspaces) || !workspaces.length) {
+      return jsonResponse({ error: "Please enter your agency name, work email, and 1 client target." }, 400);
+    }
+
+    // Hard cap: max 3 active pilots at once
+    const countRow = await env.DB.prepare(`SELECT COUNT(*) as cnt FROM pilot_workspaces WHERE status = 'active'`).first();
+    if (countRow && countRow.cnt >= 3) {
+      return jsonResponse({ error: "All 3 active 21-Day Pilot seats are currently full. Please email desk@preferredoutcomesdesk.com to reserve the next slot." }, 429);
+    }
+
+    const accountId = crypto.randomUUID();
+    const workspaceId = crypto.randomUUID();
+    const pilotId = crypto.randomUUID();
+    const ws = workspaces[0];
+    const cleanEmail = agency_email.trim().toLowerCase();
+    const cleanAgency = (brand_name || contact_name).trim();
+    const cleanRef = (ref_partner || "").trim().toLowerCase();
+
+    await env.DB.prepare(`
+      INSERT INTO accounts (
+        account_id, account_type, stripe_customer_id, stripe_checkout_session_id,
+        contact_name, contact_email, company_name, purchased_services_json,
+        brand_name, seat_limit, onboarding_completed, ref_partner
+      ) VALUES (?, 'white_label', ?, ?, ?, ?, ?, '["svc-geo-audit","svc-mirror-audit"]', ?, 1, 1, ?)
+    `).bind(
+      accountId, `pilot_${pilotId}`, `pilot_sess_${pilotId}`,
+      contact_name.trim(), cleanEmail, cleanAgency, cleanAgency, cleanRef
+    ).run();
+
+    const structuredContext = JSON.stringify({
+      target_market: (ws.target_market || "").trim(),
+      gbp_name: (ws.gbp_name || ws.target_company || "").trim(),
+      primary_offer: (ws.primary_offer || "").trim(),
+      brand_accent: (brand_accent || "#14362B").trim(),
+      agency_services: (agency_services || "").trim(),
+      notes: (ws.context_notes || "").trim(),
+      is_pilot: true
+    });
+
+    await env.DB.prepare(`
+      INSERT INTO workspaces (
+        workspace_id, parent_account_id, target_company, target_url,
+        competitor_urls_json, active_services_json, delivery_emails_json,
+        locale, timezone, schedule, context_notes, ref_partner, monthly_value, status
+      ) VALUES (?, ?, ?, ?, ?, '["svc-geo-audit","svc-mirror-audit"]', ?, 'en-US', ?, 'weekly_mon', ?, ?, 0, 'active')
+    `).bind(
+      workspaceId, accountId, (ws.target_company || "").trim(), (ws.target_url || "").trim(),
+      JSON.stringify((ws.competitor_urls || []).slice(0, 5)),
+      JSON.stringify(ws.delivery_emails?.length ? ws.delivery_emails : [cleanEmail]),
+      ws.timezone || "America/New_York", structuredContext, cleanRef
+    ).run();
+
+    await env.DB.prepare(`
+      INSERT INTO pilot_workspaces (pilot_id, workspace_id, agency_email, agency_name, client_name, last_milestone, status)
+      VALUES (?, ?, ?, ?, ?, 'day_0_agreed', 'active')
+    `).bind(pilotId, workspaceId, cleanEmail, cleanAgency, (ws.target_company || "").trim()).run();
+
+    await logDeskEvent(env.DB, "pilot_started", cleanAgency, `21-Day Pilot activated for ${ws.target_company} (ref: ${cleanRef || "direct"})`);
+
+    await sendResendEmail(env, {
+      to: "desk@preferredoutcomes.org",
+      subject: `21-Day Pilot Activated — ${cleanAgency}`,
+      html: `<p><strong>Agency:</strong> ${escapeHtml(cleanAgency)} (${escapeHtml(cleanEmail)})<br><strong>Client Target:</strong> ${escapeHtml(ws.target_company)}<br><strong>Partner Ref:</strong> ${escapeHtml(cleanRef || "direct")}</p>`
+    });
+
+    return jsonResponse({ ok: true, pilot_id: pilotId, workspaces_created: 1 });
+  } catch (err) {
+    return jsonResponse({ error: "Unable to activate pilot right now." }, 500);
+  }
+}
+
+// --- /desk/ DASHBOARD HANDLERS ---
+async function handleGetPendingReplies(env) {
+  const { results } = await env.DB.prepare(`
+    SELECT * FROM inbound_replies WHERE status = 'pending_approval' ORDER BY created_at DESC LIMIT 30
+  `).all();
+  return jsonResponse({ replies: results || [] });
+}
+
+async function handleApproveReply(request, env) {
+  const { reply_id, edited_draft } = await request.json();
+  const row = await env.DB.prepare(`SELECT * FROM inbound_replies WHERE reply_id = ?`).bind(reply_id).first();
+  if (!row) return jsonResponse({ error: "Not found" }, 404);
+
+  const finalBody = (edited_draft || row.drafted_reply || "").trim();
+  await sendResendPlainText(env, {
+    from: OUTREACH_FROM,
+    to: row.from_email,
+    subject: row.subject?.startsWith("Re:") ? row.subject : `Re: ${row.subject || "Quick follow-up"}`,
+    text: finalBody
+  });
+  await env.DB.prepare(`UPDATE inbound_replies SET drafted_reply = ?, status = 'sent' WHERE reply_id = ?`)
+    .bind(finalBody, reply_id).run();
+  await logDeskEvent(env.DB, "reply_approved", row.from_email, `Approved & sent reply to ${row.from_email}`);
+  return jsonResponse({ ok: true });
+}
+
+async function handleReviseReply(request, env) {
+  const { reply_id, feedback } = await request.json();
+  const row = await env.DB.prepare(`SELECT * FROM inbound_replies WHERE reply_id = ?`).bind(reply_id).first();
+  if (!row) return jsonResponse({ error: "Not found" }, 404);
+
+  const prompt = `Rewrite this B2B reply based strictly on the founder's feedback. Keep it plain-text, concise (max 80 words), and natural.
+Prospect Email: ${row.body_text}
+Previous Draft: ${row.drafted_reply}
+Founder Feedback: ${feedback}
+Return strict JSON: {"draft":"..."}`;
+
+  const aiRes = await callGeminiJSON(env.GEMINI_API_KEY, prompt);
+  const revised = (aiRes.draft || row.drafted_reply || "").trim();
+  await env.DB.prepare(`UPDATE inbound_replies SET drafted_reply = ? WHERE reply_id = ?`).bind(revised, reply_id).run();
+  return jsonResponse({ ok: true, draft: revised });
+}
+
+async function handleGetPartners(env) {
+  const { results } = await env.DB.prepare(`
+    SELECT ref_partner, COUNT(*) as clients, COALESCE(SUM(monthly_value), 0) as mrr
+    FROM workspaces
+    WHERE ref_partner IS NOT NULL AND ref_partner != '' AND status = 'active'
+    GROUP BY ref_partner
+    ORDER BY mrr DESC
+  `).all();
+  return jsonResponse({ partners: results || [] });
+}
+
+// --- HELPERS ---
+async function callGeminiJSON(apiKey, prompt) {
+  if (!apiKey) return {};
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
+      })
+    });
+    if (!res.ok) return {};
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+    return JSON.parse(raw);
+  } catch (e) {
+    return {};
+  }
+}
+
+async function logDeskEvent(db, eventType, entityName, summary, metadata = null) {
+  try {
+    await db.prepare(`INSERT INTO dashboard_events (event_id, event_type, entity_name, summary, metadata_json) VALUES (?, ?, ?, ?, ?)`)
+      .bind(crypto.randomUUID(), eventType, entityName || "", summary || "", metadata ? JSON.stringify(metadata) : null).run();
+  } catch (e) {}
 }
 
 async function stripePost(env, path, formParams) {
@@ -436,6 +660,15 @@ async function sendResendEmail(env, { to, subject, html }) {
     method: "POST",
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from: "Preferred Outcomes <dispatch@preferredoutcomes.org>", to: [to], subject, html })
+  });
+}
+
+async function sendResendPlainText(env, { from, to, subject, text }) {
+  if (!env.RESEND_API_KEY) return;
+  await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: from || OUTREACH_FROM, to: [to], subject, text })
   });
 }
 
