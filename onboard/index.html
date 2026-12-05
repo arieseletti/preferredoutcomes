@@ -7,266 +7,175 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#14362B" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314362B'/%3E%3Ctext x='16' y='21.5' text-anchor='middle' fill='%23FAF9F6' font-family='Georgia,serif' font-size='13.5' font-weight='500' letter-spacing='0.4'%3EP/O%3C/text%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
   <style>
-    :root {
-      --bg: #FAF9F6;
-      --surface: #FFFFFF;
-      --ink: #141413;
-      --muted: #5C5B57;
-      --green: #14362B;
-      --green-soft: #EEF3F1;
-      --border: #E5E2DC;
-      --danger: #8B2626;
-      --danger-soft: #FBF1F1;
-    }
+    :root { --bg: #0b0d10; --card: #13171d; --border: #252c37; --text: #e8edf2; --muted: #94a3b8; --accent: #c9a86a; --forest: #14362B; }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-      line-height: 1.6;
-      padding: 40px 18px 72px;
-      -webkit-font-smoothing: antialiased;
-    }
-    .wrap { max-width: 760px; margin: 0 auto; }
-    .masthead {
-      border-bottom: 2px solid var(--green);
-      padding-bottom: 18px;
-      margin-bottom: 28px;
-    }
-    .eyebrow {
-      font-family: "JetBrains Mono", monospace;
-      font-size: 0.72rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--green);
-      display: block;
-      margin-bottom: 8px;
-    }
-    h1 {
-      font-family: "Newsreader", Georgia, serif;
-      font-weight: 500;
-      font-size: 2rem;
-      line-height: 1.2;
-      color: var(--green);
-      margin: 0 0 10px;
-    }
-    .sub { color: var(--muted); font-size: 0.95rem; margin: 0; max-width: 640px; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      padding: 26px 28px;
-      margin-bottom: 22px;
-    }
-    .card-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
-      margin-bottom: 18px;
-    }
-    .card h2 {
-      font-family: "Newsreader", Georgia, serif;
-      font-weight: 500;
-      font-size: 1.3rem;
-      color: var(--green);
-      margin: 0;
-    }
-    .slot-tag {
-      font-family: "JetBrains Mono", monospace;
-      font-size: 0.72rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    label {
-      display: block;
-      font-weight: 600;
-      font-size: 0.88rem;
-      color: var(--ink);
-      margin: 18px 0 3px;
-    }
-    .why {
-      display: block;
-      font-size: 0.8rem;
-      color: var(--muted);
-      margin-bottom: 7px;
-      line-height: 1.45;
-    }
-    input, textarea {
-      width: 100%;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--ink);
-      padding: 11px 13px;
-      font-family: "Inter", sans-serif;
-      font-size: 0.94rem;
-      border-radius: 2px;
-      transition: border-color 0.15s ease;
-    }
-    input:focus, textarea:focus {
-      outline: none;
-      border-color: var(--green);
-      background: #FFFFFF;
-    }
-    textarea { min-height: 88px; resize: vertical; }
-    .btn {
-      background: var(--green);
-      color: #FAF9F6;
-      border: 1px solid var(--green);
-      padding: 14px 24px;
-      font-family: "Inter", sans-serif;
-      font-weight: 500;
-      font-size: 0.95rem;
-      letter-spacing: 0.01em;
-      cursor: pointer;
-      width: 100%;
-      margin-top: 8px;
-      border-radius: 2px;
-    }
-    .btn:hover { background: #0E271F; }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .status {
-      padding: 16px 20px;
-      margin-bottom: 22px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-left: 3px solid var(--green);
-      font-size: 0.92rem;
-      color: var(--ink);
-    }
-    .status.ok {
-      background: var(--green-soft);
-      border-color: var(--green);
-      color: var(--green);
-    }
-    .status.err {
-      background: var(--danger-soft);
-      border-color: var(--danger);
-      border-left: 3px solid var(--danger);
-      color: var(--danger);
-    }
-    .covenant {
-      margin-top: 32px;
-      padding-top: 18px;
-      border-top: 1px solid var(--border);
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-    .covenant strong {
-      font-family: "JetBrains Mono", monospace;
-      font-size: 0.72rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--ink);
-      display: block;
-      margin-bottom: 4px;
-    }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; padding: 32px 16px; }
+    .wrap { max-width: 780px; margin: 0 auto; }
+    h1 { font-size: 1.65rem; letter-spacing: -0.02em; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 0.95rem; margin-bottom: 28px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 22px; margin-bottom: 20px; }
+    .card h2 { font-size: 1.1rem; margin: 0 0 14px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+    .pilot-banner { background: var(--forest); color: #FAF9F6; border: 1px solid var(--accent); padding: 12px 16px; border-radius: 8px; font-size: 0.85rem; letter-spacing: 0.04em; margin-bottom: 18px; display: none; }
+    label { display: block; font-weight: 600; font-size: 0.9rem; margin: 14px 0 4px; }
+    .why { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+    input, textarea, select { width: 100%; background: #0d1015; border: 1px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: 6px; font-size: 0.95rem; }
+    input[type="color"] { width: 64px; height: 38px; padding: 3px; cursor: pointer; }
+    textarea { min-height: 84px; resize: vertical; }
+    .btn { background: var(--accent); color: #0b0d10; border: none; padding: 13px 22px; border-radius: 6px; font-weight: 700; font-size: 0.95rem; cursor: pointer; width: 100%; margin-top: 10px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status { padding: 14px; border-radius: 8px; margin-bottom: 18px; background: #161d26; border: 1px solid var(--border); }
+    .ok { border-color: #22c55e; color: #86efac; }
+    .err { border-color: #ef4444; color: #fca5a5; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <header class="masthead">
-      <span class="eyebrow">PREFERRED OUTCOMES // INTELLIGENCE DESK</span>
-      <h1>Private Target Onboarding</h1>
-      <p class="sub">Precision targeting prevents national noise from diluting your dossier. Complete each field below so our automated collection and dual-model verification engine locks onto your exact market.</p>
-    </header>
+    <h1 id="pageTitle">Preferred Outcomes // Intelligence Desk Onboarding</h1>
+    <p class="sub">Precision targeting prevents national noise from diluting your dossier. Complete each field below so our automated collection and cross-model verification engine locks onto your exact market.</p>
 
-    <div id="status" class="status">Verifying your cleared session...</div>
+    <div id="pilotBanner" class="pilot-banner">
+      21-DAY WHITE-LABEL HABIT TEST ($0) — 1 CLIENT SEAT &middot; PRACTICE II (GEO &amp; MIRROR)
+    </div>
+
+    <div id="status" class="status">Loading your verified session...</div>
 
     <form id="onboardForm" style="display:none;">
+      <input type="hidden" id="refPartner" name="ref_partner" value="" />
+      <input type="hidden" id="isPilot" name="is_pilot" value="false" />
+
       <div id="wlBlock" class="card" style="display:none;">
-        <div class="card-head">
-          <h2>White-Label Partner Configuration</h2>
-          <span class="slot-tag">STRICT SEPARATION</span>
+        <h2>White-Label Partner &amp; Service Pairing</h2>
+
+        <div id="pilotContactFields" style="display:none;">
+          <label for="pilotAgencyEmail">Your Agency Work Email *</label>
+          <span class="why">Why we need this: Where we dispatch your 3 weekly white-labeled client drops and Day-18 review note.</span>
+          <input id="pilotAgencyEmail" type="email" placeholder="founder@youragency.com" />
+
+          <label for="pilotContactName">Your Name *</label>
+          <span class="why">Why we need this: Primary point of contact for your 21-day habit test.</span>
+          <input id="pilotContactName" placeholder="Alex Mercer" />
         </div>
+
         <label for="brandName">Your Agency Brand Name</label>
         <span class="why">Why we need this: Replaces Preferred Outcomes headers on every client deliverable so reports ship strictly under your firm's identity.</span>
         <input id="brandName" placeholder="e.g., Northstar Digital Advisory" />
 
-        <label for="agencyServices">Services Your Agency Sells (Comma-Separated)</label>
+        <label for="brandAccent">Brand Accent Color (Optional)</label>
+        <span class="why">Why we need this: Used for subtle borders and section accents on your white-labeled client briefs.</span>
+        <input id="brandAccent" type="color" value="#14362B" />
+
+        <label for="agencyServices">Your Core Billable Services (Up to 3 Offers + Optional Pricing)</label>
         <span class="why">Why we need this: Every white-label brief closes with "Recommended Implementation Sprints" mapped directly to billable work your agency can pitch.</span>
-        <input id="agencyServices" placeholder="e.g., Technical SEO, Local GBP Optimization, Paid Search, Web Redesign" />
+        <textarea id="agencyServices" placeholder="e.g., Technical SEO & AI-Search Schema (\$2,500) | Local GBP Optimization (\$950/mo) | Conversion Web Redesign (\$5,000+)"></textarea>
       </div>
 
       <div id="workspacesContainer"></div>
       <button id="submitBtn" class="btn" type="submit">Lock Targets &amp; Initiate Intelligence Desk &rarr;</button>
     </form>
-
-    <footer class="covenant">
-      <strong>Confidentiality Covenant</strong>
-      Client watchlists, diagnostic findings, and recurring briefs are held in strict confidence and are never shared or cross-referenced. White-label partner accounts and their underlying client rosters are strictly separated at both the data and delivery layer.
-    </footer>
   </div>
 
   <script>
     const params = new URLSearchParams(window.location.search);
     const sessionId = params.get("session_id");
+    const isPilot = params.get("pilot") === "true";
     const statusEl = document.getElementById("status");
     const formEl = document.getElementById("onboardForm");
     const wsContainer = document.getElementById("workspacesContainer");
+    let sessionData = null;
+
+    // Persist ?ref= partner attribution
+    const urlRef = (params.get("ref") || "").trim().toLowerCase();
+    if (urlRef) localStorage.setItem("po_ref", urlRef);
+    const activeRef = (urlRef || localStorage.getItem("po_ref") || "").trim().toLowerCase();
+    document.getElementById("refPartner").value = activeRef;
+
+    function buildWorkspaceCard(index, seatLimit, accountType, defaultCompany, defaultEmail) {
+      const card = document.createElement("div");
+      card.className = "card ws-card";
+      const label = accountType === "white_label"
+        ? `Client Seat #${index + 1}`
+        : (seatLimit > 1 ? `Location / Branch #${index + 1}` : "Primary Target Configuration");
+
+      card.innerHTML = `
+        <h2>${label}</h2>
+        <label>Target Company / Branch Name *</label>
+        <span class="why">Why we need this: Anchors brand-mention tracking, news triggers, and executive summaries.</span>
+        <input class="ws-company" required value="${index === 0 && accountType !== 'white_label' ? (defaultCompany || '') : ''}" placeholder="e.g., Apex Dental — Newmarket" />
+
+        <label>Exact Location or Target URL *</label>
+        <span class="why">Why we need this: Ensures we audit your exact branch page—not a generic national homepage shared by sister locations.</span>
+        <input class="ws-url" type="url" required placeholder="https://example.com/locations/newmarket" />
+
+        <label>Exact Google Business Profile Name</label>
+        <span class="why">Why we need this: Locks our live Maps scraper onto your exact listing so we pull true 1–3 star reviews and local pack rankings.</span>
+        <input class="ws-gbp" placeholder="e.g., Apex Dental Clinic Newmarket" />
+
+        <label>Target Market / Geography *</label>
+        <span class="why">Why we need this: Isolates regional search rankings, AI-search (ChatGPT/Perplexity) local recommendations, and local buyer sentiment.</span>
+        <input class="ws-market" required placeholder="e.g., Newmarket & Aurora, ON (or National — Canada)" />
+
+        <label>Primary High-Margin Service / Offer *</label>
+        <span class="why">Why we need this: Focuses AI-search prompts, competitor teardowns, and counter-moves on the offer that actually drives revenue.</span>
+        <input class="ws-offer" required placeholder="e.g., Cosmetic Veneers & Invisalign (or B2B Technical SEO)" />
+
+        <label>Competitor Watchlist (Up to 5 Rivals — One URL per Line)</label>
+        <span class="why">Why we need this: Locks side-by-side teardowns and review-gap comparisons onto the exact rivals taking your market share.</span>
+        <textarea class="ws-rivals" placeholder="https://rival1.com&#10;https://rival2.com&#10;https://rival3.com"></textarea>
+
+        <label>Delivery Email(s) (Comma-Separated)</label>
+        <span class="why">Why we need this: Where finished dossiers and recurring drops are dispatched.</span>
+        <input class="ws-emails" value="${defaultEmail || ''}" />
+
+        <label>Specific Blind Spots or Context (Optional)</label>
+        <span class="why">Why we need this: Flags upcoming launches, pricing changes, or specific rival threats you want prioritized.</span>
+        <textarea class="ws-notes" placeholder="Optional context..."></textarea>
+      `;
+      wsContainer.appendChild(card);
+    }
 
     async function init() {
-      if (!sessionId) { statusEl.className = "status err"; statusEl.textContent = "Missing session_id in URL."; return; }
+      // 21-Day White-Label Habit Test Mode (?pilot=true)
+      if (isPilot) {
+        document.getElementById("isPilot").value = "true";
+        document.getElementById("pageTitle").textContent = "Activate Your 21-Day White-Label Habit Test";
+        document.getElementById("pilotBanner").style.display = "block";
+        document.getElementById("wlBlock").style.display = "block";
+        document.getElementById("pilotContactFields").style.display = "block";
+        document.getElementById("pilotAgencyEmail").required = true;
+        document.getElementById("pilotContactName").required = true;
+        statusEl.textContent = "Pilot slot unlocked — enter your agency details and 1 client target below (\$0 for 21 days).";
+        buildWorkspaceCard(0, 1, "white_label", "", "");
+        formEl.style.display = "block";
+        return;
+      }
+
+      // Standard Paid Onboarding Mode (?session_id=...)
+      if (!sessionId) {
+        statusEl.className = "status err";
+        statusEl.textContent = "Missing session_id in URL.";
+        return;
+      }
       try {
         const res = await fetch(`/api/onboard/session?session_id=${encodeURIComponent(sessionId)}`);
         const data = await res.json();
-        if (!res.ok) { statusEl.className = "status err"; statusEl.textContent = data.error || "Session not found."; return; }
-        if (data.onboarding_completed) {
-          statusEl.className = "status ok";
-          statusEl.innerHTML = "<strong>Desk Initiated.</strong> Onboarding is already complete for this session. Your intelligence dossier is queued for dispatch.";
+        if (!res.ok) {
+          statusEl.className = "status err";
+          statusEl.textContent = data.error || "Session not found.";
           return;
         }
-        statusEl.innerHTML = `<strong>Session Verified:</strong> ${data.company_name || data.contact_email} &mdash; ${data.seat_limit} isolated ${data.account_type === "white_label" ? "client seat" : "location"} slot(s) provisioned.`;
-        if (data.account_type === "white_label") document.getElementById("wlBlock").style.display = "block";
-
+        sessionData = data;
+        if (data.onboarding_completed) {
+          statusEl.className = "status ok";
+          statusEl.textContent = "Onboarding is already complete for this session. Your intelligence desk is active.";
+          return;
+        }
+        statusEl.textContent = `Verified: ${data.company_name || data.contact_email} — ${data.seat_limit} isolated location/seat slot(s) ready.`;
+        if (data.account_type === "white_label") {
+          document.getElementById("wlBlock").style.display = "block";
+        }
         for (let i = 0; i < data.seat_limit; i++) {
-          const card = document.createElement("div");
-          card.className = "card ws-card";
-          const label = data.account_type === "white_label" ? `Client Seat #${i + 1}` : (data.seat_limit > 1 ? `Location / Branch #${i + 1}` : "Primary Target Configuration");
-          card.innerHTML = `
-            <div class="card-head">
-              <h2>${label}</h2>
-              <span class="slot-tag">SLOT ${i + 1} OF ${data.seat_limit}</span>
-            </div>
-            <label>Target Company / Branch Name *</label>
-            <span class="why">Why we need this: Anchors brand-mention tracking, AI-search citation probes, and executive summaries.</span>
-            <input class="ws-company" required value="${i === 0 && data.account_type !== 'white_label' ? (data.company_name || '') : ''}" placeholder="e.g., Apex Dental — Newmarket" />
-
-            <label>Exact Location or Target URL *</label>
-            <span class="why">Why we need this: Ensures we audit your exact branch page—not a generic national homepage shared by sister locations.</span>
-            <input class="ws-url" type="url" required placeholder="https://example.com/locations/newmarket" />
-
-            <label>Exact Google Business Profile Name</label>
-            <span class="why">Why we need this: Locks our live Maps scraper onto your exact listing so we pull true 1–3 star reviews and local pack rankings.</span>
-            <input class="ws-gbp" placeholder="e.g., Apex Dental Clinic Newmarket" />
-
-            <label>Target Market / Geography *</label>
-            <span class="why">Why we need this: Isolates regional search rankings, AI-search (ChatGPT/Perplexity/Gemini) local recommendations, and local buyer sentiment.</span>
-            <input class="ws-market" required placeholder="e.g., Newmarket & Aurora, ON (or National — Canada)" />
-
-            <label>Primary High-Margin Service / Offer *</label>
-            <span class="why">Why we need this: Focuses AI-search prompts, competitor teardowns, and counter-moves on the offer that actually drives revenue.</span>
-            <input class="ws-offer" required placeholder="e.g., Cosmetic Veneers & Invisalign (or B2B Technical SEO)" />
-
-            <label>Competitor Watchlist (Up to 5 Rivals — One URL per Line)</label>
-            <span class="why">Why we need this: Locks side-by-side teardowns, AI Share-of-Voice benchmarks, and review-gap comparisons onto the exact rivals taking your share.</span>
-            <textarea class="ws-rivals" placeholder="https://rival1.com&#10;https://rival2.com&#10;https://rival3.com"></textarea>
-
-            <label>Delivery Email(s) (Comma-Separated)</label>
-            <span class="why">Why we need this: Where finished dossiers and recurring drops are dispatched.</span>
-            <input class="ws-emails" value="${data.contact_email || ''}" />
-
-            <label>Specific Blind Spots or Context (Optional)</label>
-            <span class="why">Why we need this: Flags upcoming launches, pricing changes, or specific rival threats you want prioritized.</span>
-            <textarea class="ws-notes" placeholder="Optional context..."></textarea>
-          `;
-          wsContainer.appendChild(card);
+          buildWorkspaceCard(i, data.seat_limit, data.account_type, data.company_name, data.contact_email);
         }
         formEl.style.display = "block";
       } catch (e) {
@@ -278,7 +187,9 @@
     formEl.addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = document.getElementById("submitBtn");
-      btn.disabled = true; btn.textContent = "Activating Desk...";
+      btn.disabled = true;
+      btn.textContent = "Activating Desk...";
+
       const workspaces = [...document.querySelectorAll(".ws-card")].map((card) => ({
         target_company: card.querySelector(".ws-company").value.trim(),
         target_url: card.querySelector(".ws-url").value.trim(),
@@ -287,30 +198,50 @@
         primary_offer: card.querySelector(".ws-offer").value.trim(),
         competitor_urls: card.querySelector(".ws-rivals").value.split(/\n|,/).map((s) => s.trim()).filter(Boolean).slice(0, 5),
         delivery_emails: card.querySelector(".ws-emails").value.split(",").map((s) => s.trim()).filter(Boolean),
-        context_notes: card.querySelector(".ws-notes").value.trim()
+        context_notes: card.querySelector(".ws-notes").value.trim(),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York"
       }));
 
-      const res = await fetch("/api/onboard/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          session_id: sessionId,
-          brand_name: document.getElementById("brandName")?.value.trim() || "",
-          agency_services: document.getElementById("agencyServices")?.value.trim() || "",
-          workspaces
-        })
-      });
-      const out = await res.json();
-      if (res.ok) {
-        formEl.style.display = "none";
-        statusEl.className = "status ok";
-        statusEl.innerHTML = `<strong>Confirmed.</strong> ${out.workspaces_created} isolated intelligence workspace(s) activated. Automated collection and dual-model verification are now queued—your first dossier will dispatch to your inbox shortly.`;
-      } else {
-        btn.disabled = false; btn.textContent = "Lock Targets & Initiate Intelligence Desk →";
+      const endpoint = isPilot ? "/api/onboard/pilot" : "/api/onboard/submit";
+      const payload = {
+        session_id: sessionId || "",
+        is_pilot: isPilot,
+        ref_partner: document.getElementById("refPartner").value || "",
+        agency_email: document.getElementById("pilotAgencyEmail")?.value.trim() || "",
+        contact_name: document.getElementById("pilotContactName")?.value.trim() || "",
+        brand_name: document.getElementById("brandName")?.value.trim() || "",
+        brand_accent: document.getElementById("brandAccent")?.value || "#14362B",
+        agency_services: document.getElementById("agencyServices")?.value.trim() || "",
+        workspaces
+      };
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const out = await res.json();
+        if (res.ok) {
+          formEl.style.display = "none";
+          statusEl.className = "status ok";
+          statusEl.textContent = isPilot
+            ? "21-Day White-Label Habit Test Activated. Your Day-1 client dossier is queued for dispatch."
+            : `Confirmed. ${out.workspaces_created} isolated intelligence workspace(s) activated. Your first dossier is queued for dispatch.`;
+        } else {
+          btn.disabled = false;
+          btn.textContent = "Lock Targets & Initiate Intelligence Desk →";
+          statusEl.className = "status err";
+          statusEl.textContent = out.error || "Submission failed.";
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "Lock Targets & Initiate Intelligence Desk →";
         statusEl.className = "status err";
-        statusEl.textContent = out.error || "Submission failed.";
+        statusEl.textContent = "Network error while submitting. Please try again.";
       }
     });
+
     init();
   </script>
 </body>
