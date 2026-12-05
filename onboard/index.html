@@ -209,14 +209,43 @@
       }
     }
 
+    .card-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border-hairline);
+      margin-bottom: 1.15rem;
+    }
+
     .card h2 {
       font-family: var(--font-serif);
       font-size: 1.32rem;
       font-weight: 500;
       color: var(--accent-forest);
+    }
+
+    .card > h2 {
       padding-bottom: 0.75rem;
       border-bottom: 1px solid var(--border-hairline);
       margin-bottom: 1.15rem;
+    }
+
+    .remove-seat-btn {
+      background: none;
+      border: none;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+
+    .remove-seat-btn:hover {
+      color: #B91C1C;
     }
 
     label {
@@ -271,6 +300,38 @@
       min-height: 86px;
       resize: vertical;
       line-height: 1.5;
+    }
+
+    .add-seat-wrap {
+      display: none;
+      margin-bottom: 1.4rem;
+    }
+
+    .btn-secondary {
+      width: 100%;
+      background-color: var(--bg-stone);
+      color: var(--accent-forest);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 0.85rem 1.2rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--accent-forest-tint);
+      border-color: var(--accent-forest);
+    }
+
+    .seat-hint {
+      font-size: 0.78rem;
+      color: var(--ink-subtle);
+      margin-top: 0.45rem;
+      text-align: center;
     }
 
     .btn {
@@ -366,6 +427,12 @@
       </div>
 
       <div id="workspacesContainer"></div>
+
+      <div id="addSeatWrap" class="add-seat-wrap">
+        <button id="addSeatBtn" type="button" class="btn-secondary">+ Add Another Seat / Location Now</button>
+        <div id="seatHint" class="seat-hint"></div>
+      </div>
+
       <button id="submitBtn" class="btn" type="submit">Lock Targets &amp; Initiate Intelligence Desk &rarr;</button>
     </form>
 
@@ -382,7 +449,18 @@
     const statusEl = document.getElementById("status");
     const formEl = document.getElementById("onboardForm");
     const wsContainer = document.getElementById("workspacesContainer");
+    const addSeatWrap = document.getElementById("addSeatWrap");
+    const addSeatBtn = document.getElementById("addSeatBtn");
+    const seatHint = document.getElementById("seatHint");
     const DILIGENCE_SKUS = new Set(["svc-employer-diligence", "svc-target-osint", "apex-negotiation-file"]);
+
+    let sessionCfg = {
+      seatLimit: 1,
+      accountType: "direct",
+      defaultCompany: "",
+      defaultEmail: "",
+      isDiligenceOnly: false
+    };
 
     // Persist ?ref= partner attribution
     const urlRef = (params.get("ref") || "").trim().toLowerCase();
@@ -393,14 +471,58 @@
     try { activeRef = (urlRef || localStorage.getItem("po_ref") || "").trim().toLowerCase(); } catch (e) {}
     document.getElementById("refPartner").value = activeRef;
 
-    function buildWorkspaceCard(index, seatLimit, accountType, defaultCompany, defaultEmail, isDiligenceOnly) {
+    function getSeatLabel(index) {
+      if (sessionCfg.isDiligenceOnly) {
+        return sessionCfg.seatLimit > 1 ? `Subject / Target Entity #${index + 1}` : "OSINT Due Diligence Target";
+      }
+      if (sessionCfg.accountType === "white_label") {
+        return `Client Seat #${index + 1}`;
+      }
+      return sessionCfg.seatLimit > 1 ? `Location / Branch #${index + 1}` : "Primary Target Configuration";
+    }
+
+    function updateSeatControls() {
+      const cards = [...wsContainer.querySelectorAll(".ws-card")];
+      cards.forEach((card, idx) => {
+        const heading = card.querySelector(".card-title");
+        if (heading) heading.textContent = getSeatLabel(idx);
+      });
+
+      if (sessionCfg.seatLimit <= 1) {
+        addSeatWrap.style.display = "none";
+        return;
+      }
+
+      const remaining = sessionCfg.seatLimit - cards.length;
+      const unitWord = sessionCfg.accountType === "white_label" ? "Client Seat" : "Location";
+      addSeatWrap.style.display = "block";
+
+      if (remaining > 0) {
+        addSeatBtn.style.display = "block";
+        addSeatBtn.textContent = `+ Add Another ${unitWord} Now (${cards.length} of ${sessionCfg.seatLimit} configured)`;
+        seatHint.textContent = `You only need to configure ${unitWord} #1 today. Remaining ${remaining} ${unitWord.toLowerCase()} slot(s) can be activated anytime via desk@preferredoutcomes.org.`;
+      } else {
+        addSeatBtn.style.display = "none";
+        seatHint.textContent = `All ${sessionCfg.seatLimit} ${unitWord.toLowerCase()} slots are open above.`;
+      }
+    }
+
+    function addWorkspaceCard() {
+      const index = wsContainer.querySelectorAll(".ws-card").length;
+      if (index >= sessionCfg.seatLimit) return;
+
       const card = document.createElement("div");
       card.className = "card ws-card";
+      const removeBtnHtml = index > 0
+        ? `<button type="button" class="remove-seat-btn" aria-label="Remove slot">&times; Remove</button>`
+        : "";
 
-      if (isDiligenceOnly) {
-        const label = seatLimit > 1 ? `Subject / Target Entity #${index + 1}` : "OSINT Due Diligence Target";
+      if (sessionCfg.isDiligenceOnly) {
         card.innerHTML = `
-          <h2>${label}</h2>
+          <div class="card-head">
+            <h2 class="card-title">${getSeatLabel(index)}</h2>
+            ${removeBtnHtml}
+          </div>
 
           <label>Target Company, Counterparty, or Employer Name *</label>
           <span class="why">The exact legal or operating name of the business, vendor, landlord, or employer you want investigated.</span>
@@ -416,7 +538,7 @@
 
           <label>City, Province / State, or Jurisdiction *</label>
           <span class="why">Focuses court docket, municipal/zoning, BBB, and regional news sweeps onto the right jurisdiction.</span>
-          <input class="ws-market" required placeholder="e.g., Toronto, ON" />
+          <input class="ws-market" required placeholder="e.g., Toronto, ON (or Global)" />
 
           <label>Transaction or Vetting Context *</label>
           <span class="why">Tells our analysts whether you are evaluating a vendor contract, acquisition, commercial lease, or executive role.</span>
@@ -424,23 +546,22 @@
 
           <label>Delivery Email(s) (Comma-Separated)</label>
           <span class="why">Where your confidential OSINT clearance dossier will be dispatched.</span>
-          <input class="ws-emails" value="${defaultEmail || ''}" />
+          <input class="ws-emails" value="${sessionCfg.defaultEmail || ''}" />
 
           <label>Specific Concerns, Principals, or Site Address (Optional)</label>
           <span class="why">Include a building address, key executive names, or specific risks (lawsuits, billing disputes, turnover) you want prioritized.</span>
           <textarea class="ws-notes" placeholder="Optional context, site address, or red flags to investigate..."></textarea>
         `;
       } else {
-        const label = accountType === "white_label"
-          ? `Client Seat #${index + 1}`
-          : (seatLimit > 1 ? `Location / Branch #${index + 1}` : "Primary Target Configuration");
-
         card.innerHTML = `
-          <h2>${label}</h2>
+          <div class="card-head">
+            <h2 class="card-title">${getSeatLabel(index)}</h2>
+            ${removeBtnHtml}
+          </div>
 
           <label>Target Company / Branch Name *</label>
           <span class="why">Anchors brand-mention tracking, news triggers, and executive summaries.</span>
-          <input class="ws-company" required value="${index === 0 && accountType !== 'white_label' ? (defaultCompany || '') : ''}" placeholder="e.g., Apex Dental — Newmarket" />
+          <input class="ws-company" required value="${index === 0 && sessionCfg.accountType !== 'white_label' ? (sessionCfg.defaultCompany || '') : ''}" placeholder="e.g., Apex Dental — Newmarket" />
 
           <label>Exact Location or Target URL *</label>
           <span class="why">Ensures we audit your exact branch page—not a generic national homepage shared by sister locations.</span>
@@ -452,7 +573,7 @@
 
           <label>Target Market / Geography *</label>
           <span class="why">Isolates regional search rankings, AI-search (ChatGPT/Perplexity) local recommendations, and local buyer sentiment.</span>
-          <input class="ws-market" required placeholder="e.g., Newmarket & Aurora, ON (or National — Canada)" />
+          <input class="ws-market" required placeholder="e.g., Austin, TX (or United States / Global)" />
 
           <label>Primary High-Margin Service / Offer *</label>
           <span class="why">Focuses AI-search prompts, competitor teardowns, and counter-moves on the offer that actually drives revenue.</span>
@@ -464,7 +585,7 @@
 
           <label>Delivery Email(s) (Comma-Separated)</label>
           <span class="why">Where finished dossiers and recurring drops are dispatched.</span>
-          <input class="ws-emails" value="${defaultEmail || ''}" />
+          <input class="ws-emails" value="${sessionCfg.defaultEmail || ''}" />
 
           <label>Specific Blind Spots or Context (Optional)</label>
           <span class="why">Flags upcoming launches, pricing changes, or specific rival threats you want prioritized.</span>
@@ -472,8 +593,19 @@
         `;
       }
 
+      const rmBtn = card.querySelector(".remove-seat-btn");
+      if (rmBtn) {
+        rmBtn.addEventListener("click", () => {
+          card.remove();
+          updateSeatControls();
+        });
+      }
+
       wsContainer.appendChild(card);
+      updateSeatControls();
     }
+
+    addSeatBtn.addEventListener("click", addWorkspaceCard);
 
     async function fetchSessionWithRetry(retries = 4) {
       for (let attempt = 0; attempt <= retries; attempt++) {
@@ -500,7 +632,8 @@
         document.getElementById("pilotAgencyEmail").required = true;
         document.getElementById("pilotContactName").required = true;
         statusEl.textContent = "Pilot slot unlocked — enter your agency details and 1 client target below ($0 for 21 days).";
-        buildWorkspaceCard(0, 1, "white_label", "", "", false);
+        sessionCfg = { seatLimit: 1, accountType: "white_label", defaultCompany: "", defaultEmail: "", isDiligenceOnly: false };
+        addWorkspaceCard();
         formEl.style.display = "block";
         return;
       }
@@ -534,13 +667,19 @@
           document.getElementById("submitBtn").innerHTML = "Initiate Confidential OSINT Dossier &rarr;";
         }
 
-        statusEl.textContent = `Verified: ${data.company_name || data.contact_email} — ${data.seat_limit} isolated slot(s) ready.`;
+        sessionCfg = {
+          seatLimit: Math.max(1, data.seat_limit || 1),
+          accountType: data.account_type || "direct",
+          defaultCompany: data.company_name || "",
+          defaultEmail: data.contact_email || "",
+          isDiligenceOnly
+        };
+
+        statusEl.textContent = `Verified: ${data.company_name || data.contact_email} — ${sessionCfg.seatLimit} isolated slot(s) included (configure Slot #1 below to start).`;
         if (data.account_type === "white_label") {
           document.getElementById("wlBlock").style.display = "block";
         }
-        for (let i = 0; i < data.seat_limit; i++) {
-          buildWorkspaceCard(i, data.seat_limit, data.account_type, data.company_name, data.contact_email, isDiligenceOnly);
-        }
+        addWorkspaceCard();
         formEl.style.display = "block";
       } catch (e) {
         statusEl.className = "status err";
