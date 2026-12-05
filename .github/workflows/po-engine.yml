@@ -1,67 +1,359 @@
-name: PO Intelligence Desk Engine
+// ============================================================================
+// PREFERRED OUTCOMES // INTELLIGENCE DESK ENGINE
+// Practices I & II: Serper (Web + Maps + 1-3★ Reviews) + Live AI-Search Probing
+// Practice III: Dedicated OSINT Due Diligence (Litigation, Turnover, Lease/Site, Wayback)
+// + Plausible 24-48h Turnaround Gate + Monday 06:00 Local Time + Dec 14 Outreach
+// ============================================================================
 
-on:
-  schedule:
-    # Hourly: processes pending One-Time orders & Monday 06:00 local-time Weekly Briefs
-    - cron: '0 * * * *'
-    # Daily 14:00 UTC (9:00 AM EST): lifecycle reminders & throttled outreach batch
-    - cron: '0 14 * * *'
-  workflow_dispatch:
-    inputs:
-      mode:
-        description: 'Execution mode to run manually'
-        required: true
-        default: 'fulfill'
-        type: choice
-        options:
-          - fulfill
-          - lifecycle
-          - outreach
-          - sitemap
+const {
+  OPENAI_API_KEY, GEMINI_API_KEY, SERPER_API_KEY, RESEND_API_KEY,
+  CF_ACCOUNT_ID, CF_D1_DATABASE_ID, CF_API_TOKEN
+} = process.env;
 
-permissions:
-  contents: write
+const SITE_URL = "https://preferredoutcomes.org";
 
-concurrency:
-  group: po-intel-engine
-  cancel-in-progress: false
+// --- OUTREACH CALENDAR & MULTI-DOMAIN FLEET CONFIG ---
+const OUTREACH_START_DATE = "2026-12-14";
+const HOLIDAY_PAUSE_START = "2026-12-19";
+const PHASE_B_START_DATE  = "2027-01-05";
 
-jobs:
-  run-engine:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+const SENDER_FLEET = [
+  {
+    from: "Preferred Outcomes Desk <desk@preferredoutcomesdesk.com>",
+    dailyCap: 12,
+    segments: { agency: 0.60, local_operator: 0.30, breakout: 0.10 }
+  }
+];
 
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+const DIRECTORY_DOMAINS = [
+  "yelp.com", "clutch.co", "reddit.com", "linkedin.com", "facebook.com",
+  "instagram.com", "youtube.com", "wikipedia.org", "glassdoor.com",
+  "trustpilot.com", "bbb.org", "yellowpages.ca", "yellowpages.com",
+  "designrush.com", "softwaresuggest.com", "digitalreference.co",
+  "realestatebusinessreview.com", "g2.com", "capterra.com", "bark.com",
+  "homestars.com", "threebestrated.ca", "threebestrated.com",
+  "expertise.com", "upcity.com", "sortlist.com", "goodfirms.co"
+];
 
-      - name: Run PO Intelligence Engine
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-          PO_MODE: ${{ github.event.inputs.mode || 'fulfill' }}
-        run: |
-          if [ "${{ github.event.schedule }}" = "0 14 * * *" ]; then
-            node scripts/po-engine.mjs lifecycle
-            node scripts/po-engine.mjs outreach
-          else
-            node scripts/po-engine.mjs "$PO_MODE"
-          fi
+const FAST_24H_SKUS = new Set(["svc-local-audit", "svc-geo-audit", "svc-employer-diligence"]);
 
-      - name: Commit Sitemap Updates (If Any)
-        run: |
-          git config user.name "PO Engine"
-          git config user.email "bot@preferredoutcomes.org"
-          git add sitemap.xml briefings/ || true
-          if ! git diff --cached --quiet; then
-            git commit -m "Update briefings and sitemap.xml"
-            git push origin main
-          fi
+function getOutreachState(now = new Date()) {
+  const iso = now.toISOString().slice(0, 10);
+  const day = now.getUTCDay();
+  if (iso < OUTREACH_START_DATE) return { active: false, reason: "warmup_gate" };
+  if (iso >= HOLIDAY_PAUSE_START && iso < PHASE_B_START_DATE) return { active: false, reason: "holiday_hold" };
+  if (day === 0 || day === 6) return { active: false, reason: "weekend_rest" };
+  const phase = iso >= PHASE_B_START_DATE ? "phase_b_q1" : "phase_a_dec";
+  return { active: true, phase };
+}
+
+function pickVariant(variants) {
+  if (!variants || !variants.length) return null;
+  const sorted = [...variants].sort((a, b) => {
+    const rateA = a.sends > 0 ? a.positive_replies / a.sends : 0;
+    const rateB = b.sends > 0 ? b.positive_replies / b.sends : 0;
+    return rateB - rateA;
+  });
+  if (Math.random() < 0.80 || sorted.length === 1) return sorted[0];
+  return sorted[1 + Math.floor(Math.random() * (sorted.length - 1))];
+}
+
+function parseD1Utc(ts) {
+  if (!ts) return 0;
+  const normalized = ts.includes("T") ? ts : ts.replace(" ", "T") + "Z";
+  const ms = Date.parse(normalized);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function shouldRunWorkspaceNow(ws, ctx, services) {
+  // Manual GitHub Actions "Run workflow" always executes immediately for testing
+  if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") {
+    return { run: true, reason: "manual_test_override" };
+  }
+
+  const nowMs = Date.now();
+  const createdMs = parseD1Utc(ws.created_at);
+  const hoursSinceCreated = createdMs ? (nowMs - createdMs) / 3600000 : 999;
+
+  // Deterministic jitter per workspace (0..7 hours) so delivery feels human, not robotic
+  const hexByte = parseInt((ws.workspace_id || "").replace(/[^a-f0-9]/gi, "").slice(0, 2) || "0", 16);
+  const jitter = Number.isNaN(hexByte) ? 3 : hexByte % 8;
+
+  // 1. One-Time Diagnostics (24h tier: 18-23h | 48h tier: 28-35h)
+  if (ws.schedule === "one_time") {
+    const is24hOnly = services.length > 0 && services.every((s) => FAST_24H_SKUS.has(s));
+    const targetHours = is24hOnly ? (18 + (jitter % 6)) : (28 + jitter);
+    if (hoursSinceCreated < targetHours) {
+      return { run: false, reason: `holding_${Math.round(hoursSinceCreated)}h_of_${targetHours}h` };
+    }
+    return { run: true, reason: `one_time_ready_${targetHours}h` };
+  }
+
+  // 2. 21-Day White-Label Pilot Day-1 Baseline (18-23h after signup)
+  if (ctx.is_pilot && !ws.last_delivered_at) {
+    const pilotTargetHours = 18 + (jitter % 6);
+    if (hoursSinceCreated < pilotTargetHours) {
+      return { run: false, reason: `pilot_day1_holding_${Math.round(hoursSinceCreated)}h_of_${pilotTargetHours}h` };
+    }
+    return { run: true, reason: "pilot_day1_ready" };
+  }
+
+  // 3. Weekly Recurring Briefs — Strictly Monday 06:00 AM Client Local Time
+  if (hoursSinceCreated < 10) {
+    return { run: false, reason: "new_signup_prep_window" };
+  }
+
+  if (ws.last_delivered_at) {
+    const lastMs = parseD1Utc(ws.last_delivered_at);
+    const daysSinceLast = (nowMs - lastMs) / 86400000;
+    if (daysSinceLast < 5.5) {
+      return { run: false, reason: `already_delivered_${daysSinceLast.toFixed(1)}d_ago` };
+    }
+  }
+
+  try {
+    const tz = ws.timezone || "America/New_York";
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      weekday: "short",
+      hour: "numeric",
+      hour12: false
+    }).formatToParts(new Date(nowMs));
+    const weekday = parts.find((p) => p.type === "weekday")?.value;
+    const hour = parseInt(parts.find((p) => p.type === "hour")?.value || "0", 10);
+    if (weekday === "Mon" && hour >= 6 && hour <= 7) {
+      return { run: true, reason: `monday_0600_${tz}` };
+    }
+    return { run: false, reason: `waiting_for_mon_0600_${tz}_now_${weekday}_${hour}h` };
+  } catch {
+    return { run: false, reason: "invalid_timezone" };
+  }
+}
+
+async function d1Query(sql, params = []) {
+  if (!CF_ACCOUNT_ID || !CF_D1_DATABASE_ID || !CF_API_TOKEN) {
+    throw new Error("Missing Cloudflare D1 credentials (CF_ACCOUNT_ID, CF_D1_DATABASE_ID, CF_API_TOKEN).");
+  }
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/d1/database/${CF_D1_DATABASE_ID}/query`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${CF_API_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ sql, params })
+  });
+  const data = await res.json();
+  if (!data.success) throw new Error(`D1 error: ${JSON.stringify(data.errors)}`);
+  return data.result?.[0]?.results || [];
+}
+
+async function logDeskEvent(eventType, entityName, summary, metadata = null) {
+  try {
+    await d1Query(
+      `INSERT INTO dashboard_events (event_id, event_type, entity_name, summary, metadata_json) VALUES (?, ?, ?, ?, ?)`,
+      [crypto.randomUUID(), eventType, entityName || "", summary || "", metadata ? JSON.stringify(metadata) : null]
+    );
+  } catch (e) {
+    console.warn(`[DeskEvent] Skipped log: ${e.message}`);
+  }
+}
+
+// ============================================================================
+// 1. SHARED LIVE COLLECTION HELPERS
+// ============================================================================
+async function serperCall(endpoint, body) {
+  const apiKey = (SERPER_API_KEY || "").trim();
+  if (!apiKey) {
+    console.warn(`[Serper] SKIPPED ${endpoint}: SERPER_API_KEY is empty.`);
+    return null;
+  }
+  try {
+    const res = await fetch(`https://google.serper.dev/${endpoint}`, {
+      method: "POST",
+      headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error(`[Serper ERROR] ${endpoint} HTTP ${res.status}: ${errText.slice(0, 300)}`);
+      return null;
+    }
+    return await res.json();
+  } catch (err) {
+    console.error(`[Serper EXCEPTION] ${endpoint}:`, err.message);
+    return null;
+  }
+}
+
+async function fetchPageText(url) {
+  if (!url) return "";
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; POIntelBot/1.0)" },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!res.ok) return "";
+    const html = await res.text();
+    return html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 7000);
+  } catch { return ""; }
+}
+
+async function checkWaybackSnapshot(url) {
+  if (!url) return { available: false, note: "No target URL provided." };
+  try {
+    const res = await fetch(`https://archive.org/wayback/available?url=${encodeURIComponent(url)}`, {
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return { available: false, note: `Archive check returned HTTP ${res.status}` };
+    const data = await res.json();
+    const closest = data?.archived_snapshots?.closest;
+    if (closest?.available) {
+      return { available: true, timestamp: closest.timestamp, archiveUrl: closest.url };
+    }
+    return { available: false, note: "No recent Wayback snapshot returned." };
+  } catch {
+    return { available: false, note: "Archive lookup timed out (non-blocking)." };
+  }
+}
+
+function cleanDomain(url) {
+  return String(url || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0].toLowerCase();
+}
+
+function domainToLabel(url) {
+  const host = cleanDomain(url).split(".")[0] || url;
+  return host.charAt(0).toUpperCase() + host.slice(1);
+}
+
+function stripLegalSuffix(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/\b(inc\.?|llc\.?|ltd\.?|corp\.?|corporation|company|co\.?|llp\.?|lp\.?|limited|incorporated|plc\.?)\b/gi, "")
+    .replace(/[.,]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isPlaceMatch(place, domain, label) {
+  if (!place) return false;
+  const placeWeb = cleanDomain(place.website || "");
+  if (placeWeb && domain && (placeWeb === domain || placeWeb.includes(domain) || domain.includes(placeWeb))) {
+    return true;
+  }
+  const titleNorm = String(place.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const stem = domain.split(".")[0].replace(/[^a-z0-9]/g, "");
+  const labelNorm = String(label || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return (stem.length >= 4 && titleNorm.includes(stem)) || (labelNorm.length >= 4 && titleNorm.includes(labelNorm));
+}
+
+// ============================================================================
+// 2. PRACTICE I & II: COMPETITIVE + PERCEPTION + GEO COLLECTION
+// ============================================================================
+async function collectEvidence(ws, ctx) {
+  const market = ctx.target_market || "";
+  const gbpName = ctx.gbp_name || ws.target_company;
+  const offer = ctx.primary_offer || "";
+  const targetDomain = cleanDomain(ws.target_url);
+  const manualRivals = JSON.parse(ws.competitor_urls_json || "[]").filter(Boolean).slice(0, 5);
+
+  const [siteText, brandSerp, offerSerp, complaintSerp, newsSerp, placesRes] = await Promise.all([
+    fetchPageText(ws.target_url),
+    serperCall("search", { q: `"${ws.target_company}" ${market}`.trim(), num: 10 }),
+    serperCall("search", { q: `best ${offer || ws.target_company} ${market}`.trim(), num: 10 }),
+    serperCall("search", { q: `"${ws.target_company}" (reviews OR complaints OR reddit OR trustpilot OR glassdoor)`, num: 8 }),
+    serperCall("news", { q: `"${ws.target_company}" ${market}`.trim(), num: 6 }),
+    serperCall("places", { q: `${gbpName} ${market}`.trim() })
+  ]);
+
+  const discoveredRivals = (offerSerp?.organic || [])
+    .map((o) => o.link)
+    .filter((link) => {
+      if (!link) return false;
+      const dom = cleanDomain(link);
+      if (!dom || dom === targetDomain) return false;
+      return !DIRECTORY_DOMAINS.some((dir) => dom.includes(dir));
+    });
+  const rivals = manualRivals.length ? manualRivals : [...new Set(discoveredRivals)].slice(0, 3);
+
+  const topPlace = placesRes?.places?.[0] || null;
+  let lowStarReviews = [];
+  if (topPlace?.cid || topPlace?.fid) {
+    const revRes = await serperCall("reviews", { cid: topPlace.cid, fid: topPlace.fid, sortBy: "lowestRating" });
+    lowStarReviews = (revRes?.reviews || []).filter((r) => (r.rating || 5) <= 3).slice(0, 10);
+  }
+
+  const rivalSnapshots = await Promise.all(rivals.map(async (rUrl) => {
+    const domain = cleanDomain(rUrl);
+    const label = domainToLabel(rUrl);
+    const [rText, rPlaces, rSerp] = await Promise.all([
+      fetchPageText(rUrl),
+      serperCall("places", { q: `${label} ${market}`.trim() }),
+      serperCall("search", { q: `"${label}" reviews OR pricing ${market}`.trim(), num: 5 })
+    ]);
+    const rawPlace = rPlaces?.places?.[0] || null;
+    const rp = isPlaceMatch(rawPlace, domain, label) ? rawPlace : null;
+    let rLowReviews = [];
+    if (rp?.cid || rp?.fid) {
+      const rRev = await serperCall("reviews", { cid: rp.cid, fid: rp.fid, sortBy: "lowestRating" });
+      rLowReviews = (rRev?.reviews || []).filter((r) => (r.rating || 5) <= 3).slice(0, 5);
+    }
+    return {
+      url: rUrl,
+      domain,
+      name: rp?.title || label,
+      excerpt: rText.slice(0, 3000),
+      rating: rp?.rating || null,
+      reviewCount: rp?.ratingCount || 0,
+      lowStarReviews: rLowReviews.map((r) => ({ rating: r.rating, snippet: r.snippet, date: r.date })),
+      serpSnippets: (rSerp?.organic || []).slice(0, 3).map((o) => ({ title: o.title, link: o.link, snippet: o.snippet }))
+    };
+  }));
+
+  const sources = [];
+  if (ws.target_url) sources.push(ws.target_url);
+  (brandSerp?.organic || []).forEach((o) => o.link && sources.push(o.link));
+  (offerSerp?.organic || []).forEach((o) => o.link && sources.push(o.link));
+  (complaintSerp?.organic || []).forEach((o) => o.link && sources.push(o.link));
+  (newsSerp?.news || []).forEach((n) => n.link && sources.push(n.link));
+  rivalSnapshots.forEach((r) => {
+    sources.push(r.url);
+    r.serpSnippets.forEach((s) => s.link && sources.push(s.link));
+  });
+
+  const uniqueSourceCount = new Set(sources).size;
+  console.log(`[Evidence] ${ws.target_company}: ${uniqueSourceCount} live sources | Rivals: ${rivalSnapshots.length} | GBP: ${topPlace ? `${topPlace.rating}★ (${topPlace.ratingCount})` : "none"} | Target 1-3★: ${lowStarReviews.length}`);
+
+  return {
+    siteText,
+    brandSerp: (brandSerp?.organic || []).slice(0, 8),
+    offerSerp: (offerSerp?.organic || []).slice(0, 10),
+    complaintSerp: (complaintSerp?.organic || []).slice(0, 8),
+    news: (newsSerp?.news || []).slice(0, 6),
+    gbp: topPlace ? { title: topPlace.title, rating: topPlace.rating, reviewCount: topPlace.ratingCount, address: topPlace.address } : null,
+    lowStarReviews,
+    rivalSnapshots,
+    uniqueSourceCount
+  };
+}
+
+async function runGeoProbe(ws, ctx, rivalSnapshots) {
+  const market = ctx.target_market || "the local market";
+  const offer = ctx.primary_offer || "core services";
+  const prompts = [
+    `Who are the top 5 companies for ${offer} in ${market}? List names and why.`,
+    `I need to hire a reputable provider for ${offer} in ${market}. Who do you recommend most?`,
+    `Compare the strongest ${offer} specialists serving ${market}.`,
+    `Which ${offer} firms in ${market} have the strongest technical reputation and client results?`,
+    `Best boutique ${offer} providers in ${market} for high-ticket clients?`,
+    `What should a buyer look for when choosing between ${ws.target_company} and top alternatives in ${market}?`
+  ];
+
+  const buildMatchers = (name, domain) => {
+    const clean = stripLegalSuffix(name);
+    const stem = cleanDomain(domain).split(".")[0] || "";
+    const words = clean.split(" ").filter(Boolean);
+    const twoWord = words.length >= 3 ? words.slice(0, 2).join(" ") : "";
+    return [...new Set([
