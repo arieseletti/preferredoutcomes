@@ -330,4 +330,290 @@
     </p>
 
     <div id="pilotBanner" class="pilot-banner">
-      21-Day White
+      21-Day White-Label Habit Test ($0) &middot; 1 Client Seat &middot; Practice II (GEO &amp; Mirror)
+    </div>
+
+    <div id="status" class="status">Verifying your onboarding session...</div>
+
+    <form id="onboardForm" style="display:none;">
+      <input type="hidden" id="refPartner" name="ref_partner" value="" />
+      <input type="hidden" id="isPilot" name="is_pilot" value="false" />
+
+      <div id="wlBlock" class="card" style="display:none;">
+        <h2>White-Label Partner &amp; Service Pairing</h2>
+
+        <div id="pilotContactFields" style="display:none;">
+          <label for="pilotAgencyEmail">Your Agency Work Email *</label>
+          <span class="why">Where we dispatch your 3 weekly white-labeled client drops and Day-18 review note.</span>
+          <input id="pilotAgencyEmail" type="email" placeholder="founder@youragency.com" />
+
+          <label for="pilotContactName">Your Name *</label>
+          <span class="why">Primary point of contact for your 21-day habit test.</span>
+          <input id="pilotContactName" placeholder="Alex Mercer" />
+        </div>
+
+        <label for="brandName">Your Agency Brand Name</label>
+        <span class="why">Replaces Preferred Outcomes headers on every client deliverable so reports ship strictly under your firm's identity.</span>
+        <input id="brandName" placeholder="e.g., Northstar Digital Advisory" />
+
+        <label for="brandAccent">Brand Accent Color (Optional)</label>
+        <span class="why">Used for hairline borders and section headings on your white-labeled client briefs.</span>
+        <input id="brandAccent" type="color" value="#14362B" />
+
+        <label for="agencyServices">Your Core Billable Services (Up to 3 Offers + Optional Pricing)</label>
+        <span class="why">Every white-label brief closes with "Recommended Implementation Sprints" mapped directly to billable work your agency can pitch.</span>
+        <textarea id="agencyServices" placeholder="e.g., Technical SEO & AI-Search Schema ($2,500) | Local GBP Optimization ($950/mo) | Conversion Web Redesign ($5,000+)"></textarea>
+      </div>
+
+      <div id="workspacesContainer"></div>
+      <button id="submitBtn" class="btn" type="submit">Lock Targets &amp; Initiate Intelligence Desk &rarr;</button>
+    </form>
+
+    <div class="footer-note">
+      <span>Confidentiality Covenant: Submitted targets and watchlists are strictly isolated and never cross-referenced.</span>
+      <span>desk@preferredoutcomes.org</span>
+    </div>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get("session_id");
+    const isPilot = params.get("pilot") === "true";
+    const statusEl = document.getElementById("status");
+    const formEl = document.getElementById("onboardForm");
+    const wsContainer = document.getElementById("workspacesContainer");
+    const DILIGENCE_SKUS = new Set(["svc-employer-diligence", "svc-target-osint", "apex-negotiation-file"]);
+
+    // Persist ?ref= partner attribution
+    const urlRef = (params.get("ref") || "").trim().toLowerCase();
+    if (urlRef) {
+      try { localStorage.setItem("po_ref", urlRef); } catch (e) {}
+    }
+    let activeRef = urlRef;
+    try { activeRef = (urlRef || localStorage.getItem("po_ref") || "").trim().toLowerCase(); } catch (e) {}
+    document.getElementById("refPartner").value = activeRef;
+
+    function buildWorkspaceCard(index, seatLimit, accountType, defaultCompany, defaultEmail, isDiligenceOnly) {
+      const card = document.createElement("div");
+      card.className = "card ws-card";
+
+      if (isDiligenceOnly) {
+        const label = seatLimit > 1 ? `Subject / Target Entity #${index + 1}` : "OSINT Due Diligence Target";
+        card.innerHTML = `
+          <h2>${label}</h2>
+
+          <label>Target Company, Counterparty, or Employer Name *</label>
+          <span class="why">The exact legal or operating name of the business, vendor, landlord, or employer you want investigated.</span>
+          <input class="ws-company" required value="" placeholder="e.g., Del Property Management Inc." />
+
+          <label>Target Website URL *</label>
+          <span class="why">Anchors corporate footprint verification, leadership checks, and Wayback Machine archive continuity.</span>
+          <input class="ws-url" type="url" required placeholder="https://www.targetcompany.com/" />
+
+          <label>Exact Registered or Google Business Profile Name (Optional)</label>
+          <span class="why">If the entity operates under a specific branch or DBA name, enter it here to isolate public reviews and disputes.</span>
+          <input class="ws-gbp" placeholder="e.g., Del Property Management Inc." />
+
+          <label>City, Province / State, or Jurisdiction *</label>
+          <span class="why">Focuses court docket, municipal/zoning, BBB, and regional news sweeps onto the right jurisdiction.</span>
+          <input class="ws-market" required placeholder="e.g., Toronto, ON" />
+
+          <label>Transaction or Vetting Context *</label>
+          <span class="why">Tells our analysts whether you are evaluating a vendor contract, acquisition, commercial lease, or executive role.</span>
+          <input class="ws-offer" required placeholder="e.g., Commercial lease signing / Vendor vetting / Executive role offer" />
+
+          <label>Delivery Email(s) (Comma-Separated)</label>
+          <span class="why">Where your confidential OSINT clearance dossier will be dispatched.</span>
+          <input class="ws-emails" value="${defaultEmail || ''}" />
+
+          <label>Specific Concerns, Principals, or Site Address (Optional)</label>
+          <span class="why">Include a building address, key executive names, or specific risks (lawsuits, billing disputes, turnover) you want prioritized.</span>
+          <textarea class="ws-notes" placeholder="Optional context, site address, or red flags to investigate..."></textarea>
+        `;
+      } else {
+        const label = accountType === "white_label"
+          ? `Client Seat #${index + 1}`
+          : (seatLimit > 1 ? `Location / Branch #${index + 1}` : "Primary Target Configuration");
+
+        card.innerHTML = `
+          <h2>${label}</h2>
+
+          <label>Target Company / Branch Name *</label>
+          <span class="why">Anchors brand-mention tracking, news triggers, and executive summaries.</span>
+          <input class="ws-company" required value="${index === 0 && accountType !== 'white_label' ? (defaultCompany || '') : ''}" placeholder="e.g., Apex Dental — Newmarket" />
+
+          <label>Exact Location or Target URL *</label>
+          <span class="why">Ensures we audit your exact branch page—not a generic national homepage shared by sister locations.</span>
+          <input class="ws-url" type="url" required placeholder="https://example.com/locations/newmarket" />
+
+          <label>Exact Google Business Profile Name</label>
+          <span class="why">Locks our live Maps scraper onto your exact listing so we pull true 1–3 star reviews and local pack rankings.</span>
+          <input class="ws-gbp" placeholder="e.g., Apex Dental Clinic Newmarket" />
+
+          <label>Target Market / Geography *</label>
+          <span class="why">Isolates regional search rankings, AI-search (ChatGPT/Perplexity) local recommendations, and local buyer sentiment.</span>
+          <input class="ws-market" required placeholder="e.g., Newmarket & Aurora, ON (or National — Canada)" />
+
+          <label>Primary High-Margin Service / Offer *</label>
+          <span class="why">Focuses AI-search prompts, competitor teardowns, and counter-moves on the offer that actually drives revenue.</span>
+          <input class="ws-offer" required placeholder="e.g., Cosmetic Veneers & Invisalign (or B2B Technical SEO)" />
+
+          <label>Competitor Watchlist (Up to 5 Rivals — One URL per Line)</label>
+          <span class="why">Locks side-by-side teardowns and review-gap comparisons onto the exact rivals taking your market share.</span>
+          <textarea class="ws-rivals" placeholder="https://rival1.com&#10;https://rival2.com&#10;https://rival3.com"></textarea>
+
+          <label>Delivery Email(s) (Comma-Separated)</label>
+          <span class="why">Where finished dossiers and recurring drops are dispatched.</span>
+          <input class="ws-emails" value="${defaultEmail || ''}" />
+
+          <label>Specific Blind Spots or Context (Optional)</label>
+          <span class="why">Flags upcoming launches, pricing changes, or specific rival threats you want prioritized.</span>
+          <textarea class="ws-notes" placeholder="Optional context..."></textarea>
+        `;
+      }
+
+      wsContainer.appendChild(card);
+    }
+
+    async function fetchSessionWithRetry(retries = 4) {
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        const res = await fetch(`/api/onboard/session?session_id=${encodeURIComponent(sessionId)}`);
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) return { ok: true, data };
+        if (res.status === 404 && data.pending && attempt < retries) {
+          statusEl.textContent = "Finalizing payment record with Stripe... one moment.";
+          await new Promise((r) => setTimeout(r, 2000));
+          continue;
+        }
+        return { ok: false, data };
+      }
+      return { ok: false, data: { error: "Session verification timed out. Please refresh." } };
+    }
+
+    async function init() {
+      if (isPilot) {
+        document.getElementById("isPilot").value = "true";
+        document.getElementById("pageTitle").textContent = "Activate Your 21-Day White-Label Habit Test";
+        document.getElementById("pilotBanner").style.display = "block";
+        document.getElementById("wlBlock").style.display = "block";
+        document.getElementById("pilotContactFields").style.display = "block";
+        document.getElementById("pilotAgencyEmail").required = true;
+        document.getElementById("pilotContactName").required = true;
+        statusEl.textContent = "Pilot slot unlocked — enter your agency details and 1 client target below ($0 for 21 days).";
+        buildWorkspaceCard(0, 1, "white_label", "", "", false);
+        formEl.style.display = "block";
+        return;
+      }
+
+      if (!sessionId) {
+        statusEl.className = "status err";
+        statusEl.textContent = "Missing session_id in URL. Please open the private onboarding link sent to your email.";
+        return;
+      }
+
+      try {
+        const { ok, data } = await fetchSessionWithRetry();
+        if (!ok) {
+          statusEl.className = "status err";
+          statusEl.textContent = data.error || "Session not found.";
+          return;
+        }
+        if (data.onboarding_completed) {
+          statusEl.className = "status ok";
+          statusEl.textContent = "Onboarding is already complete for this session. Your intelligence desk is active.";
+          return;
+        }
+
+        const services = Array.isArray(data.purchased_services) ? data.purchased_services : [];
+        const isDiligenceOnly = services.length > 0 && services.every((s) => DILIGENCE_SKUS.has(s));
+
+        if (isDiligenceOnly) {
+          document.getElementById("pageEyebrow").textContent = "Practice III // OSINT Due Diligence Intake";
+          document.getElementById("pageTitle").textContent = "Specify Your Due Diligence Target";
+          document.getElementById("pageSub").textContent = "Enter the exact entity, jurisdiction, and transaction context below. Our OSINT engine sweeps litigation, billing disputes, employee turnover, site/lease signals, and web archive continuity strictly in confidence.";
+          document.getElementById("submitBtn").innerHTML = "Initiate Confidential OSINT Dossier &rarr;";
+        }
+
+        statusEl.textContent = `Verified: ${data.company_name || data.contact_email} — ${data.seat_limit} isolated slot(s) ready.`;
+        if (data.account_type === "white_label") {
+          document.getElementById("wlBlock").style.display = "block";
+        }
+        for (let i = 0; i < data.seat_limit; i++) {
+          buildWorkspaceCard(i, data.seat_limit, data.account_type, data.company_name, data.contact_email, isDiligenceOnly);
+        }
+        formEl.style.display = "block";
+      } catch (e) {
+        statusEl.className = "status err";
+        statusEl.textContent = "Unable to connect to onboarding server. Please refresh and try again.";
+      }
+    }
+
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("submitBtn");
+      btn.disabled = true;
+      btn.textContent = "Activating Desk...";
+
+      const workspaces = [...document.querySelectorAll(".ws-card")].map((card) => {
+        const rivalsEl = card.querySelector(".ws-rivals");
+        const rivals = rivalsEl
+          ? rivalsEl.value.split(/\n|,/).map((s) => s.trim()).filter(Boolean).slice(0, 5)
+          : [];
+        return {
+          target_company: card.querySelector(".ws-company").value.trim(),
+          target_url: card.querySelector(".ws-url").value.trim(),
+          gbp_name: card.querySelector(".ws-gbp").value.trim(),
+          target_market: card.querySelector(".ws-market").value.trim(),
+          primary_offer: card.querySelector(".ws-offer").value.trim(),
+          competitor_urls: rivals,
+          delivery_emails: card.querySelector(".ws-emails").value.split(",").map((s) => s.trim()).filter(Boolean),
+          context_notes: card.querySelector(".ws-notes").value.trim(),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York"
+        };
+      });
+
+      const endpoint = isPilot ? "/api/onboard/pilot" : "/api/onboard/submit";
+      const payload = {
+        session_id: sessionId || "",
+        is_pilot: isPilot,
+        ref_partner: document.getElementById("refPartner").value || "",
+        agency_email: document.getElementById("pilotAgencyEmail")?.value.trim() || "",
+        contact_name: document.getElementById("pilotContactName")?.value.trim() || "",
+        brand_name: document.getElementById("brandName")?.value.trim() || "",
+        brand_accent: document.getElementById("brandAccent")?.value || "#14362B",
+        agency_services: document.getElementById("agencyServices")?.value.trim() || "",
+        workspaces
+      };
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const out = await res.json();
+        if (res.ok) {
+          formEl.style.display = "none";
+          statusEl.className = "status ok";
+          statusEl.textContent = isPilot
+            ? "21-Day White-Label Habit Test Activated. Your Day-1 client dossier is queued for dispatch."
+            : `Confirmed. ${out.workspaces_created} isolated intelligence workspace(s) activated. Your dossier is queued for dispatch.`;
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          btn.disabled = false;
+          btn.textContent = "Lock Targets & Initiate Intelligence Desk →";
+          statusEl.className = "status err";
+          statusEl.textContent = out.error || "Submission failed.";
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "Lock Targets & Initiate Intelligence Desk →";
+        statusEl.className = "status err";
+        statusEl.textContent = "Network error while submitting. Please try again.";
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>
