@@ -387,7 +387,7 @@
     <span class="eyebrow" id="pageEyebrow">Confidential Target Configuration</span>
     <h1 id="pageTitle">Lock Your Intelligence Targets</h1>
     <p class="sub" id="pageSub">
-      Precision targeting prevents national noise from diluting your dossier. Complete the fields below so our collection and dual-model verification engine locks onto your exact market and watchlist.
+      Precision targeting prevents irrelevant market noise from diluting your dossier. Complete the fields below so our collection and dual-model verification engine locks onto your exact market and watchlist.
     </p>
 
     <div id="pilotBanner" class="pilot-banner">
@@ -452,14 +452,16 @@
     const addSeatWrap = document.getElementById("addSeatWrap");
     const addSeatBtn = document.getElementById("addSeatBtn");
     const seatHint = document.getElementById("seatHint");
+
     const DILIGENCE_SKUS = new Set(["svc-employer-diligence", "svc-target-osint", "apex-negotiation-file"]);
+    const PRACTICE1_SKUS = new Set(["svc-teardown", "svc-weekly-brief", "svc-disruption", "apex-rival-displacement"]);
 
     let sessionCfg = {
       seatLimit: 1,
       accountType: "direct",
       defaultCompany: "",
       defaultEmail: "",
-      isDiligenceOnly: false
+      formMode: "practice2" // "diligence" | "practice1" | "practice2"
     };
 
     // Persist ?ref= partner attribution
@@ -472,11 +474,14 @@
     document.getElementById("refPartner").value = activeRef;
 
     function getSeatLabel(index) {
-      if (sessionCfg.isDiligenceOnly) {
+      if (sessionCfg.formMode === "diligence") {
         return sessionCfg.seatLimit > 1 ? `Subject / Target Entity #${index + 1}` : "OSINT Due Diligence Target";
       }
       if (sessionCfg.accountType === "white_label") {
         return `Client Seat #${index + 1}`;
+      }
+      if (sessionCfg.formMode === "practice1") {
+        return sessionCfg.seatLimit > 1 ? `Business Unit / Division #${index + 1}` : "Competitive Intelligence Target";
       }
       return sessionCfg.seatLimit > 1 ? `Location / Branch #${index + 1}` : "Primary Target Configuration";
     }
@@ -516,8 +521,9 @@
       const removeBtnHtml = index > 0
         ? `<button type="button" class="remove-seat-btn" aria-label="Remove slot">&times; Remove</button>`
         : "";
+      const prefillCompany = index === 0 && sessionCfg.accountType !== "white_label" ? (sessionCfg.defaultCompany || "") : "";
 
-      if (sessionCfg.isDiligenceOnly) {
+      if (sessionCfg.formMode === "diligence") {
         card.innerHTML = `
           <div class="card-head">
             <h2 class="card-title">${getSeatLabel(index)}</h2>
@@ -526,7 +532,7 @@
 
           <label>Target Company, Counterparty, or Employer Name *</label>
           <span class="why">The exact legal or operating name of the business, vendor, landlord, or employer you want investigated.</span>
-          <input class="ws-company" required value="" placeholder="e.g., Del Property Management Inc." />
+          <input class="ws-company" required value="" placeholder="e.g., Stord Inc." />
 
           <label>Target Website URL *</label>
           <span class="why">Anchors corporate footprint verification, leadership checks, and Wayback Machine archive continuity.</span>
@@ -534,15 +540,15 @@
 
           <label>Exact Registered or Google Business Profile Name (Optional)</label>
           <span class="why">If the entity operates under a specific branch or DBA name, enter it here to isolate public reviews and disputes.</span>
-          <input class="ws-gbp" placeholder="e.g., Del Property Management Inc." />
+          <input class="ws-gbp" placeholder="e.g., Stord Logistics — Atlanta" />
 
-          <label>City, Province / State, or Jurisdiction *</label>
-          <span class="why">Focuses court docket, municipal/zoning, BBB, and regional news sweeps onto the right jurisdiction.</span>
-          <input class="ws-market" required placeholder="e.g., Toronto, ON (or Global)" />
+          <label>City, Region, or Jurisdiction *</label>
+          <span class="why">Focuses court docket, municipal/zoning, regulatory, and news sweeps onto the right jurisdiction (enter "Global" for worldwide).</span>
+          <input class="ws-market" required placeholder="e.g., Atlanta, GA (or United Kingdom / Global)" />
 
           <label>Transaction or Vetting Context *</label>
           <span class="why">Tells our analysts whether you are evaluating a vendor contract, acquisition, commercial lease, or executive role.</span>
-          <input class="ws-offer" required placeholder="e.g., Commercial lease signing / Vendor vetting / Executive role offer" />
+          <input class="ws-offer" required placeholder="e.g., 3PL Vendor Contract Vetting / Acquisition / Executive Offer" />
 
           <label>Delivery Email(s) (Comma-Separated)</label>
           <span class="why">Where your confidential OSINT clearance dossier will be dispatched.</span>
@@ -552,6 +558,45 @@
           <span class="why">Include a building address, key executive names, or specific risks (lawsuits, billing disputes, turnover) you want prioritized.</span>
           <textarea class="ws-notes" placeholder="Optional context, site address, or red flags to investigate..."></textarea>
         `;
+      } else if (sessionCfg.formMode === "practice1") {
+        card.innerHTML = `
+          <div class="card-head">
+            <h2 class="card-title">${getSeatLabel(index)}</h2>
+            ${removeBtnHtml}
+          </div>
+
+          <label>Company / Brand Name *</label>
+          <span class="why">Anchors competitive benchmarking, news triggers, and AI-search citation share.</span>
+          <input class="ws-company" required value="${prefillCompany}" placeholder="e.g., Packiyo" />
+
+          <label>Primary Website URL *</label>
+          <span class="why">Used to benchmark your positioning, pricing architecture, and organic visibility against rivals.</span>
+          <input class="ws-url" type="url" required placeholder="https://www.yourcompany.com/" />
+
+          <label>Target Market / Geography *</label>
+          <span class="why">Focuses SERP rankings, AI-search buyer prompts, and regional news on the geography you actually sell into.</span>
+          <input class="ws-market" required placeholder="e.g., United States, Europe, or Global" />
+
+          <label>Core Product, Service, or High-Margin Offer *</label>
+          <span class="why">Locks competitor teardowns and counter-moves onto the exact product line driving pipeline.</span>
+          <input class="ws-offer" required placeholder="e.g., 3PL Warehouse Management Software (WMS)" />
+
+          <label>Competitor Watchlist (Up to 5 Rivals — One URL per Line)</label>
+          <span class="why">Locks side-by-side teardowns, pricing diffs, and review-gap comparisons onto the exact rivals competing for your deals.</span>
+          <textarea class="ws-rivals" placeholder="https://rival1.com&#10;https://rival2.com&#10;https://rival3.com"></textarea>
+
+          <label>Public Review / Google Business Profile Name (Optional)</label>
+          <span class="why">Optional for B2B software firms—include if you maintain a Google Business Profile you want tracked alongside web reviews.</span>
+          <input class="ws-gbp" placeholder="e.g., Packiyo (or leave blank)" />
+
+          <label>Delivery Email(s) (Comma-Separated)</label>
+          <span class="why">Where finished teardowns and Monday 06:00 AM briefs are dispatched.</span>
+          <input class="ws-emails" value="${sessionCfg.defaultEmail || ''}" />
+
+          <label>Specific Blind Spots or Rival Moves to Watch (Optional)</label>
+          <span class="why">Flag upcoming launches, rival price hikes, or specific enterprise accounts you want prioritized.</span>
+          <textarea class="ws-notes" placeholder="Optional context..."></textarea>
+        `;
       } else {
         card.innerHTML = `
           <div class="card-head">
@@ -559,25 +604,25 @@
             ${removeBtnHtml}
           </div>
 
-          <label>Target Company / Branch Name *</label>
+          <label>Target Company / Location Name *</label>
           <span class="why">Anchors brand-mention tracking, news triggers, and executive summaries.</span>
-          <input class="ws-company" required value="${index === 0 && sessionCfg.accountType !== 'white_label' ? (sessionCfg.defaultCompany || '') : ''}" placeholder="e.g., Apex Dental — Newmarket" />
+          <input class="ws-company" required value="${prefillCompany}" placeholder="e.g., Broadwick Soho" />
 
           <label>Exact Location or Target URL *</label>
-          <span class="why">Ensures we audit your exact branch page—not a generic national homepage shared by sister locations.</span>
-          <input class="ws-url" type="url" required placeholder="https://example.com/locations/newmarket" />
+          <span class="why">Use your exact location or core service page so we audit the right offer rather than a generic corporate hub.</span>
+          <input class="ws-url" type="url" required placeholder="https://example.com/locations/downtown" />
 
           <label>Exact Google Business Profile Name</label>
           <span class="why">Locks our live Maps scraper onto your exact listing so we pull true 1–3 star reviews and local pack rankings.</span>
-          <input class="ws-gbp" placeholder="e.g., Apex Dental Clinic Newmarket" />
+          <input class="ws-gbp" placeholder="e.g., Broadwick Soho" />
 
           <label>Target Market / Geography *</label>
           <span class="why">Isolates regional search rankings, AI-search (ChatGPT/Perplexity) local recommendations, and local buyer sentiment.</span>
-          <input class="ws-market" required placeholder="e.g., Austin, TX (or United States / Global)" />
+          <input class="ws-market" required placeholder="e.g., Soho, London, UK (or Austin, TX / Global)" />
 
           <label>Primary High-Margin Service / Offer *</label>
           <span class="why">Focuses AI-search prompts, competitor teardowns, and counter-moves on the offer that actually drives revenue.</span>
-          <input class="ws-offer" required placeholder="e.g., Cosmetic Veneers & Invisalign (or B2B Technical SEO)" />
+          <input class="ws-offer" required placeholder="e.g., Luxury Boutique Hotel & Rooftop Bar (or Porcelain Veneers)" />
 
           <label>Competitor Watchlist (Up to 5 Rivals — One URL per Line)</label>
           <span class="why">Locks side-by-side teardowns and review-gap comparisons onto the exact rivals taking your market share.</span>
@@ -632,7 +677,7 @@
         document.getElementById("pilotAgencyEmail").required = true;
         document.getElementById("pilotContactName").required = true;
         statusEl.textContent = "Pilot slot unlocked — enter your agency details and 1 client target below ($0 for 21 days).";
-        sessionCfg = { seatLimit: 1, accountType: "white_label", defaultCompany: "", defaultEmail: "", isDiligenceOnly: false };
+        sessionCfg = { seatLimit: 1, accountType: "white_label", defaultCompany: "", defaultEmail: "", formMode: "practice2" };
         addWorkspaceCard();
         formEl.style.display = "block";
         return;
@@ -659,23 +704,34 @@
 
         const services = Array.isArray(data.purchased_services) ? data.purchased_services : [];
         const isDiligenceOnly = services.length > 0 && services.every((s) => DILIGENCE_SKUS.has(s));
+        const isPractice1Only = data.account_type !== "white_label" && services.length > 0 && services.every((s) => PRACTICE1_SKUS.has(s));
+        const formMode = isDiligenceOnly ? "diligence" : (isPractice1Only ? "practice1" : "practice2");
 
-        if (isDiligenceOnly) {
+        if (formMode === "diligence") {
           document.getElementById("pageEyebrow").textContent = "Practice III // OSINT Due Diligence Intake";
           document.getElementById("pageTitle").textContent = "Specify Your Due Diligence Target";
           document.getElementById("pageSub").textContent = "Enter the exact entity, jurisdiction, and transaction context below. Our OSINT engine sweeps litigation, billing disputes, employee turnover, site/lease signals, and web archive continuity strictly in confidence.";
           document.getElementById("submitBtn").innerHTML = "Initiate Confidential OSINT Dossier &rarr;";
+        } else if (formMode === "practice1") {
+          document.getElementById("pageEyebrow").textContent = "Practice I // Competitive Intelligence Intake";
+          document.getElementById("pageTitle").textContent = "Lock Your Competitive Watchlist";
+          document.getElementById("pageSub").textContent = "Specify your core market, primary offer, and up to 5 rivals below so our engine benchmarks positioning, pricing shifts, AI-search share, and verified buyer friction.";
         }
 
+        const seatLimit = Math.max(1, data.seat_limit || 1);
         sessionCfg = {
-          seatLimit: Math.max(1, data.seat_limit || 1),
+          seatLimit,
           accountType: data.account_type || "direct",
           defaultCompany: data.company_name || "",
           defaultEmail: data.contact_email || "",
-          isDiligenceOnly
+          formMode
         };
 
-        statusEl.textContent = `Verified: ${data.company_name || data.contact_email} — ${sessionCfg.seatLimit} isolated slot(s) included (configure Slot #1 below to start).`;
+        const slotCopy = seatLimit > 1
+          ? `${seatLimit} isolated slots included (configure Slot #1 below to start).`
+          : `1 isolated workspace ready.`;
+        statusEl.textContent = `Verified: ${data.company_name || data.contact_email} — ${slotCopy}`;
+
         if (data.account_type === "white_label") {
           document.getElementById("wlBlock").style.display = "block";
         }
