@@ -267,8 +267,12 @@ async function handleCheckout(request, env) {
     }
 
     const siteUrl = env.SITE_URL || "https://preferredoutcomes.org";
+    const mode = recurringServices.length > 0 ? "subscription" : "payment";
     const form = new URLSearchParams();
-    form.append("mode", recurringServices.length > 0 ? "subscription" : "payment");
+    form.append("mode", mode);
+    if (mode === "subscription") {
+      form.append("payment_method_collection", "if_required");
+    }
     form.append("customer_email", email);
     form.append("success_url", `${siteUrl}/onboard/?session_id={CHECKOUT_SESSION_ID}`);
     form.append("cancel_url", `${siteUrl}/#select-services`);
@@ -314,8 +318,12 @@ async function handleOneClickPay(url, env) {
   const highestOneTimeId = oneTimeServices.find((id) => CATALOG_MAP[id].amountCents === highestOneTimeCents) || "";
 
   const siteUrl = env.SITE_URL || "https://preferredoutcomes.org";
+  const mode = recurringServices.length > 0 ? "subscription" : "payment";
   const form = new URLSearchParams();
-  form.append("mode", recurringServices.length > 0 ? "subscription" : "payment");
+  form.append("mode", mode);
+  if (mode === "subscription") {
+    form.append("payment_method_collection", "if_required");
+  }
   if (email) form.append("customer_email", email);
   form.append("success_url", `${siteUrl}/onboard/?session_id={CHECKOUT_SESSION_ID}`);
   form.append("cancel_url", `${siteUrl}/#select-services`);
