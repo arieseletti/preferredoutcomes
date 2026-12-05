@@ -1,8 +1,8 @@
 // ============================================================================
 // PREFERRED OUTCOMES // INTELLIGENCE DESK ENGINE
-// Live Serper.dev (Web + Maps + 1-3★ Reviews) + Live AI-Search (GEO) Probing
-// + Deterministic PO Index + Editorial Specimen HTML/Charts + Dual-LLM Gate
-// + Dec 14 Warmup-Gated Outreach + 80/20 Learning Loop + 21-Day Pilot Lifecycle
+// Practices I & II: Serper (Web + Maps + 1-3★ Reviews) + Live AI-Search Probing
+// Practice III: Dedicated OSINT Due Diligence (Litigation, Turnover, Lease/Site, Wayback)
+// + Plausible 24-48h Turnaround Gate + Monday 06:00 Local Time + Dec 14 Outreach
 // ============================================================================
 
 const {
@@ -13,9 +13,9 @@ const {
 const SITE_URL = "https://preferredoutcomes.org";
 
 // --- OUTREACH CALENDAR & MULTI-DOMAIN FLEET CONFIG ---
-const OUTREACH_START_DATE = "2026-12-14"; // Stays locked during Dec 5–13 warmup
-const HOLIDAY_PAUSE_START = "2026-12-19"; // Auto-pauses for holidays
-const PHASE_B_START_DATE  = "2027-01-05"; // Auto-switches to Q1 Max Potential
+const OUTREACH_START_DATE = "2026-12-14";
+const HOLIDAY_PAUSE_START = "2026-12-19";
+const PHASE_B_START_DATE  = "2027-01-05";
 
 const SENDER_FLEET = [
   {
@@ -23,23 +23,26 @@ const SENDER_FLEET = [
     dailyCap: 12,
     segments: { agency: 0.60, local_operator: 0.30, breakout: 0.10 }
   }
-  // Month-end scale: add extra warmed domains here with dedicated segments & caps
 ];
 
 const DIRECTORY_DOMAINS = [
   "yelp.com", "clutch.co", "reddit.com", "linkedin.com", "facebook.com",
   "instagram.com", "youtube.com", "wikipedia.org", "glassdoor.com",
-  "trustpilot.com", "bbb.org", "yellowpages.ca", "yellowpages.com", "designrush.com"
+  "trustpilot.com", "bbb.org", "yellowpages.ca", "yellowpages.com",
+  "designrush.com", "softwaresuggest.com", "digitalreference.co",
+  "realestatebusinessreview.com", "g2.com", "capterra.com", "bark.com",
+  "homestars.com", "threebestrated.ca", "threebestrated.com",
+  "expertise.com", "upcity.com", "sortlist.com", "goodfirms.co"
 ];
+
+const FAST_24H_SKUS = new Set(["svc-local-audit", "svc-geo-audit", "svc-employer-diligence"]);
 
 function getOutreachState(now = new Date()) {
   const iso = now.toISOString().slice(0, 10);
-  const day = now.getUTCDay(); // 0=Sun, 6=Sat
-
+  const day = now.getUTCDay();
   if (iso < OUTREACH_START_DATE) return { active: false, reason: "warmup_gate" };
   if (iso >= HOLIDAY_PAUSE_START && iso < PHASE_B_START_DATE) return { active: false, reason: "holiday_hold" };
   if (day === 0 || day === 6) return { active: false, reason: "weekend_rest" };
-
   const phase = iso >= PHASE_B_START_DATE ? "phase_b_q1" : "phase_a_dec";
   return { active: true, phase };
 }
@@ -53,6 +56,78 @@ function pickVariant(variants) {
   });
   if (Math.random() < 0.80 || sorted.length === 1) return sorted[0];
   return sorted[1 + Math.floor(Math.random() * (sorted.length - 1))];
+}
+
+function parseD1Utc(ts) {
+  if (!ts) return 0;
+  const normalized = ts.includes("T") ? ts : ts.replace(" ", "T") + "Z";
+  const ms = Date.parse(normalized);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function shouldRunWorkspaceNow(ws, ctx, services) {
+  // Manual GitHub Actions "Run workflow" always executes immediately for testing
+  if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") {
+    return { run: true, reason: "manual_test_override" };
+  }
+
+  const nowMs = Date.now();
+  const createdMs = parseD1Utc(ws.created_at);
+  const hoursSinceCreated = createdMs ? (nowMs - createdMs) / 3600000 : 999;
+
+  // Deterministic jitter per workspace (0..7 hours) so delivery feels human, not robotic
+  const hexByte = parseInt((ws.workspace_id || "").replace(/[^a-f0-9]/gi, "").slice(0, 2) || "0", 16);
+  const jitter = Number.isNaN(hexByte) ? 3 : hexByte % 8;
+
+  // 1. One-Time Diagnostics (24h tier: 18-23h | 48h tier: 28-35h)
+  if (ws.schedule === "one_time") {
+    const is24hOnly = services.length > 0 && services.every((s) => FAST_24H_SKUS.has(s));
+    const targetHours = is24hOnly ? (18 + (jitter % 6)) : (28 + jitter);
+    if (hoursSinceCreated < targetHours) {
+      return { run: false, reason: `holding_${Math.round(hoursSinceCreated)}h_of_${targetHours}h` };
+    }
+    return { run: true, reason: `one_time_ready_${targetHours}h` };
+  }
+
+  // 2. 21-Day White-Label Pilot Day-1 Baseline (18-23h after signup)
+  if (ctx.is_pilot && !ws.last_delivered_at) {
+    const pilotTargetHours = 18 + (jitter % 6);
+    if (hoursSinceCreated < pilotTargetHours) {
+      return { run: false, reason: `pilot_day1_holding_${Math.round(hoursSinceCreated)}h_of_${pilotTargetHours}h` };
+    }
+    return { run: true, reason: "pilot_day1_ready" };
+  }
+
+  // 3. Weekly Recurring Briefs — Strictly Monday 06:00 AM Client Local Time
+  if (hoursSinceCreated < 10) {
+    return { run: false, reason: "new_signup_prep_window" };
+  }
+
+  if (ws.last_delivered_at) {
+    const lastMs = parseD1Utc(ws.last_delivered_at);
+    const daysSinceLast = (nowMs - lastMs) / 86400000;
+    if (daysSinceLast < 5.5) {
+      return { run: false, reason: `already_delivered_${daysSinceLast.toFixed(1)}d_ago` };
+    }
+  }
+
+  try {
+    const tz = ws.timezone || "America/New_York";
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      weekday: "short",
+      hour: "numeric",
+      hour12: false
+    }).formatToParts(new Date(nowMs));
+    const weekday = parts.find((p) => p.type === "weekday")?.value;
+    const hour = parseInt(parts.find((p) => p.type === "hour")?.value || "0", 10);
+    if (weekday === "Mon" && hour >= 6 && hour <= 7) {
+      return { run: true, reason: `monday_0600_${tz}` };
+    }
+    return { run: false, reason: `waiting_for_mon_0600_${tz}_now_${weekday}_${hour}h` };
+  } catch {
+    return { run: false, reason: "invalid_timezone" };
+  }
 }
 
 async function d1Query(sql, params = []) {
@@ -81,12 +156,12 @@ async function logDeskEvent(eventType, entityName, summary, metadata = null) {
 }
 
 // ============================================================================
-// 1. LIVE EXTERNAL COLLECTION (SERPER.DEV WITH LOUD ERROR LOGGING)
+// 1. SHARED LIVE COLLECTION HELPERS
 // ============================================================================
 async function serperCall(endpoint, body) {
   const apiKey = (SERPER_API_KEY || "").trim();
   if (!apiKey) {
-    console.warn(`[Serper] SKIPPED ${endpoint}: SERPER_API_KEY is empty in workflow env.`);
+    console.warn(`[Serper] SKIPPED ${endpoint}: SERPER_API_KEY is empty.`);
     return null;
   }
   try {
@@ -108,6 +183,7 @@ async function serperCall(endpoint, body) {
 }
 
 async function fetchPageText(url) {
+  if (!url) return "";
   try {
     const res = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; POIntelBot/1.0)" },
@@ -125,6 +201,24 @@ async function fetchPageText(url) {
   } catch { return ""; }
 }
 
+async function checkWaybackSnapshot(url) {
+  if (!url) return { available: false, note: "No target URL provided." };
+  try {
+    const res = await fetch(`https://archive.org/wayback/available?url=${encodeURIComponent(url)}`, {
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return { available: false, note: `Archive check returned HTTP ${res.status}` };
+    const data = await res.json();
+    const closest = data?.archived_snapshots?.closest;
+    if (closest?.available) {
+      return { available: true, timestamp: closest.timestamp, archiveUrl: closest.url };
+    }
+    return { available: false, note: "No recent Wayback snapshot returned." };
+  } catch {
+    return { available: false, note: "Archive lookup timed out (non-blocking)." };
+  }
+}
+
 function cleanDomain(url) {
   return String(url || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0].toLowerCase();
 }
@@ -134,6 +228,30 @@ function domainToLabel(url) {
   return host.charAt(0).toUpperCase() + host.slice(1);
 }
 
+function stripLegalSuffix(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/\b(inc\.?|llc\.?|ltd\.?|corp\.?|corporation|company|co\.?|llp\.?|lp\.?|limited|incorporated|plc\.?)\b/gi, "")
+    .replace(/[.,]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isPlaceMatch(place, domain, label) {
+  if (!place) return false;
+  const placeWeb = cleanDomain(place.website || "");
+  if (placeWeb && domain && (placeWeb === domain || placeWeb.includes(domain) || domain.includes(placeWeb))) {
+    return true;
+  }
+  const titleNorm = String(place.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const stem = domain.split(".")[0].replace(/[^a-z0-9]/g, "");
+  const labelNorm = String(label || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return (stem.length >= 4 && titleNorm.includes(stem)) || (labelNorm.length >= 4 && titleNorm.includes(labelNorm));
+}
+
+// ============================================================================
+// 2. PRACTICE I & II: COMPETITIVE + PERCEPTION + GEO COLLECTION
+// ============================================================================
 async function collectEvidence(ws, ctx) {
   const market = ctx.target_market || "";
   const gbpName = ctx.gbp_name || ws.target_company;
@@ -150,7 +268,6 @@ async function collectEvidence(ws, ctx) {
     serperCall("places", { q: `${gbpName} ${market}`.trim() })
   ]);
 
-  // Competitor Teardown fallback: if no manual rivals supplied, auto-discover up to 3 from offerSerp
   const discoveredRivals = (offerSerp?.organic || [])
     .map((o) => o.link)
     .filter((link) => {
@@ -176,7 +293,8 @@ async function collectEvidence(ws, ctx) {
       serperCall("places", { q: `${label} ${market}`.trim() }),
       serperCall("search", { q: `"${label}" reviews OR pricing ${market}`.trim(), num: 5 })
     ]);
-    const rp = rPlaces?.places?.[0] || null;
+    const rawPlace = rPlaces?.places?.[0] || null;
+    const rp = isPlaceMatch(rawPlace, domain, label) ? rawPlace : null;
     let rLowReviews = [];
     if (rp?.cid || rp?.fid) {
       const rRev = await serperCall("reviews", { cid: rp.cid, fid: rp.fid, sortBy: "lowestRating" });
@@ -221,9 +339,6 @@ async function collectEvidence(ws, ctx) {
   };
 }
 
-// ============================================================================
-// 2. LIVE 6-PROMPT AI-SEARCH (GEO) SHARE-OF-VOICE PROBE + ACTUAL LEADERS
-// ============================================================================
 async function runGeoProbe(ws, ctx, rivalSnapshots) {
   const market = ctx.target_market || "the local market";
   const offer = ctx.primary_offer || "core services";
@@ -236,11 +351,24 @@ async function runGeoProbe(ws, ctx, rivalSnapshots) {
     `What should a buyer look for when choosing between ${ws.target_company} and top alternatives in ${market}?`
   ];
 
+  const buildMatchers = (name, domain) => {
+    const clean = stripLegalSuffix(name);
+    const stem = cleanDomain(domain).split(".")[0] || "";
+    const words = clean.split(" ").filter(Boolean);
+    const twoWord = words.length >= 3 ? words.slice(0, 2).join(" ") : "";
+    return [...new Set([
+      name.toLowerCase(),
+      clean,
+      twoWord.length >= 10 ? twoWord : "",
+      stem.length >= 4 ? stem : ""
+    ].filter((m) => m && m.length >= 3))];
+  };
+
   const entities = [
-    { name: ws.target_company, matchers: [ws.target_company.toLowerCase(), cleanDomain(ws.target_url).split(".")[0]], isTarget: true, hits: 0 },
+    { name: ws.target_company, matchers: buildMatchers(ws.target_company, ws.target_url), isTarget: true, hits: 0 },
     ...rivalSnapshots.map((r) => ({
       name: r.name,
-      matchers: [r.name.toLowerCase(), r.domain.split(".")[0]],
+      matchers: buildMatchers(r.name, r.domain),
       isTarget: false,
       hits: 0
     }))
@@ -262,7 +390,7 @@ async function runGeoProbe(ws, ctx, rivalSnapshots) {
   for (const r of unbranded) {
     const lower = r.text.toLowerCase();
     for (const ent of entities) {
-      if (ent.matchers.some((m) => m.length >= 3 && lower.includes(m))) ent.hits++;
+      if (ent.matchers.some((m) => lower.includes(m))) ent.hits++;
     }
   }
 
@@ -295,15 +423,9 @@ async function runGeoProbe(ws, ctx, rivalSnapshots) {
   }));
 
   console.log(`[GEO Probe] Share-of-Voice:`, results.map((r) => `${r.name}: ${r.pct}% (${r.hits}/${r.total})`).join(" | "));
-  if (actualLeaders.length) {
-    console.log(`[GEO Probe] Actual AI Leaders:`, actualLeaders.map((l) => `${l.name} (${l.hits}/5)`).join(", "));
-  }
   return { results, actualLeaders, brandComparisonSample: responses[5]?.text?.slice(0, 900) || "" };
 }
 
-// ============================================================================
-// 3. DETERMINISTIC PO VISIBILITY INDEX (0-100)
-// ============================================================================
 function computePOIndex(ws, ev, geoProbe) {
   const domain = cleanDomain(ws.target_url);
   let score = 20;
@@ -324,22 +446,13 @@ function computePOIndex(ws, ev, geoProbe) {
 
   if (ev.siteText.length > 800) score += 8;
   if (ev.brandSerp.length >= 4) score += 7;
-
   score -= Math.min(15, ev.lowStarReviews.length * 2);
 
   const finalScore = Math.max(5, Math.min(98, score));
   const tier = finalScore >= 80 ? "Market Leader" : finalScore >= 60 ? "Contender (Exposed Gaps)" : finalScore >= 40 ? "Vulnerable" : "Critical Blind Spot";
-  return {
-    score: finalScore,
-    tier,
-    organicRank: rankIdx >= 0 ? `#${rankIdx + 1}` : "Outside Top 10",
-    aiSharePct: aiPct
-  };
+  return { score: finalScore, tier, organicRank: rankIdx >= 0 ? `#${rankIdx + 1}` : "Outside Top 10", aiSharePct: aiPct };
 }
 
-// ============================================================================
-// 4. EDITORIAL SPECIMEN CHARTS & BENCHMARK VISUALS (EMAIL-SAFE HTML TABLES)
-// ============================================================================
 function buildVisualModules(ws, ev, poIndex, geoProbe, accent = "#14362B") {
   const gbpDisplay = ev.gbp?.rating ? `${ev.gbp.rating}★ (${ev.gbp.reviewCount || 0})` : "Unverified";
   const scorecardHtml = `
@@ -482,7 +595,196 @@ function buildVisualModules(ws, ev, poIndex, geoProbe, accent = "#14362B") {
 }
 
 // ============================================================================
-// 5. DUAL-MODEL SYNTHESIS (GPT-4.1) + FAITHFULNESS GATE (GEMINI)
+// 3. PRACTICE III: DEDICATED OSINT DUE DILIGENCE ENGINE
+// ============================================================================
+async function collectDiligenceEvidence(ws, ctx) {
+  const target = ws.target_company;
+  const market = ctx.target_market || "";
+  const domain = cleanDomain(ws.target_url);
+
+  const [siteText, litigationRes, employeeRes, siteLeaseRes, billingVendorRes, newsRes, placesRes, waybackRes] = await Promise.all([
+    fetchPageText(ws.target_url),
+    serperCall("search", { q: `"${target}" (lawsuit OR litigation OR lien OR "small claims" OR "court" OR BBB OR fraud OR regulatory OR fine)`, num: 10 }),
+    serperCall("search", { q: `"${target}" (site:glassdoor.com OR site:glassdoor.ca OR site:indeed.com OR site:teamblind.com OR site:reddit.com) (layoffs OR turnover OR management OR toxic OR "red flags" OR culture)`, num: 10 }),
+    serperCall("search", { q: `"${target}" ${market} (landlord OR "commercial lease" OR zoning OR permit OR inspection OR "building code" OR tenant OR "property management")`.trim(), num: 8 }),
+    serperCall("search", { q: `"${target}" ("billing dispute" OR refund OR chargeback OR "vendor" OR unpaid OR "class action" OR bankruptcy OR restructuring)`, num: 10 }),
+    serperCall("news", { q: `"${target}" ${market}`.trim(), num: 8 }),
+    serperCall("places", { q: `${ctx.gbp_name || target} ${market}`.trim() }),
+    checkWaybackSnapshot(ws.target_url)
+  ]);
+
+  const topPlace = placesRes?.places?.[0] || null;
+  let lowStarReviews = [];
+  if (topPlace?.cid || topPlace?.fid) {
+    const revRes = await serperCall("reviews", { cid: topPlace.cid, fid: topPlace.fid, sortBy: "lowestRating" });
+    lowStarReviews = (revRes?.reviews || []).filter((r) => (r.rating || 5) <= 3).slice(0, 10);
+  }
+
+  const allUrls = new Set();
+  if (ws.target_url) allUrls.add(ws.target_url);
+  for (const res of [litigationRes, employeeRes, siteLeaseRes, billingVendorRes]) {
+    (res?.organic || []).forEach((o) => o.link && allUrls.add(o.link));
+  }
+  (newsRes?.news || []).forEach((n) => n.link && allUrls.add(n.link));
+  if (waybackRes?.archiveUrl) allUrls.add(waybackRes.archiveUrl);
+
+  const litigationHits = (litigationRes?.organic || []).slice(0, 8);
+  const employeeHits = (employeeRes?.organic || []).slice(0, 8);
+  const siteLeaseHits = (siteLeaseRes?.organic || []).slice(0, 6);
+  const billingVendorHits = (billingVendorRes?.organic || []).slice(0, 8);
+  const newsHits = (newsRes?.news || []).slice(0, 6);
+
+  let riskScore = 90;
+  riskScore -= Math.min(25, litigationHits.length * 4);
+  riskScore -= Math.min(20, employeeHits.length * 3);
+  riskScore -= Math.min(20, billingVendorHits.length * 3);
+  riskScore -= Math.min(15, lowStarReviews.length * 2);
+  riskScore = Math.max(15, Math.min(95, riskScore));
+
+  const verdict = riskScore >= 75
+    ? "PROCEED — LOW PUBLIC FRICTION"
+    : riskScore >= 50
+      ? "PROCEED WITH CONDITIONS"
+      : "ELEVATED RISK — HOLD & VERIFY";
+
+  console.log(`[OSINT Diligence] ${target}: ${allUrls.size} live sources | Risk Score: ${riskScore}/100 (${verdict}) | Lit:${litigationHits.length} Emp:${employeeHits.length} Lease:${siteLeaseHits.length} Bill:${billingVendorHits.length}`);
+
+  return {
+    domain,
+    siteText,
+    litigationHits,
+    employeeHits,
+    siteLeaseHits,
+    billingVendorHits,
+    newsHits,
+    gbp: topPlace ? { title: topPlace.title, rating: topPlace.rating, reviewCount: topPlace.ratingCount, address: topPlace.address } : null,
+    lowStarReviews,
+    wayback: waybackRes,
+    riskScore,
+    verdict,
+    uniqueSourceCount: allUrls.size
+  };
+}
+
+function buildDiligenceVisuals(ev, accent = "#14362B") {
+  const scorecardHtml = `
+    <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E5E2DC;background:#FAF9F6;margin:18px 0 24px;">
+      <tr>
+        <td style="padding:20px 22px;border-bottom:1px solid #E5E2DC;">
+          <div style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:#5C5B57;">OSINT CLEARANCE SCORE &amp; VERDICT</div>
+          <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;">
+            <tr>
+              <td style="font-family:Georgia,'Times New Roman',serif;font-size:34px;font-weight:500;color:${accent};line-height:1;">${ev.riskScore}<span style="font-size:16px;color:#5C5B57;">/100</span></td>
+              <td align="right" style="vertical-align:bottom;">
+                <span style="display:inline-block;background:${accent};color:#FAF9F6;font-family:'Courier New',monospace;font-size:10.5px;letter-spacing:0.9px;text-transform:uppercase;padding:5px 10px;">${ev.verdict}</span>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:14px 22px;background:#FFFFFF;">
+          <table width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;">
+            <tr>
+              <td width="25%" style="padding-right:8px;">
+                <div style="font-family:'Courier New',monospace;font-size:10px;color:#5C5B57;text-transform:uppercase;">Legal / Claims</div>
+                <div style="font-size:16px;font-weight:600;color:#141413;margin-top:2px;">${ev.litigationHits.length} hits</div>
+              </td>
+              <td width="25%" style="padding-right:8px;border-left:1px solid #E5E2DC;padding-left:12px;">
+                <div style="font-family:'Courier New',monospace;font-size:10px;color:#5C5B57;text-transform:uppercase;">Staff / Culture</div>
+                <div style="font-size:16px;font-weight:600;color:#141413;margin-top:2px;">${ev.employeeHits.length} hits</div>
+              </td>
+              <td width="25%" style="padding-right:8px;border-left:1px solid #E5E2DC;padding-left:12px;">
+                <div style="font-family:'Courier New',monospace;font-size:10px;color:#5C5B57;text-transform:uppercase;">Billing / Vendor</div>
+                <div style="font-size:16px;font-weight:600;color:#141413;margin-top:2px;">${ev.billingVendorHits.length} hits</div>
+              </td>
+              <td width="25%" style="border-left:1px solid #E5E2DC;padding-left:12px;">
+                <div style="font-family:'Courier New',monospace;font-size:10px;color:#5C5B57;text-transform:uppercase;">Live Sources</div>
+                <div style="font-size:16px;font-weight:600;color:#141413;margin-top:2px;">${ev.uniqueSourceCount}</div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const waybackNote = ev.wayback?.available
+    ? `Archived snapshot verified (<a href="${ev.wayback.archiveUrl}" style="color:${accent};">Wayback ${ev.wayback.timestamp.slice(0, 8)}</a>)`
+    : ev.wayback?.note || "Unavailable";
+
+  const exhibitsHtml = `
+    <div style="margin:22px 0 26px;">
+      <div style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:${accent};margin-bottom:8px;">EXHIBIT A // PUBLIC-RECORD OSINT SWEEP SUMMARY</div>
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px;border-top:2px solid ${accent};">
+        <tr style="background:#FAF9F6;font-family:'Courier New',monospace;font-size:10px;text-transform:uppercase;color:#5C5B57;">
+          <th align="left" style="padding:9px 10px;border-bottom:1px solid #141413;">Risk Vector</th>
+          <th align="center" style="padding:9px 8px;border-bottom:1px solid #141413;">Public Records</th>
+          <th align="left" style="padding:9px 10px;border-bottom:1px solid #141413;">Scope Audited</th>
+        </tr>
+        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Litigation, Liens &amp; Regulatory</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.litigationHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Court dockets, BBB, regulatory notices, claims</td></tr>
+        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Leadership &amp; Staff Turnover</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.employeeHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Glassdoor, Indeed, Blind, Reddit internal threads</td></tr>
+        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Site, Lease &amp; Municipal Signals</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.siteLeaseHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Landlord disputes, permits, zoning, inspections</td></tr>
+        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Vendor, Billing &amp; Churn Friction</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.billingVendorHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Refunds, chargebacks, unpaid vendor claims, 1–3★ reviews</td></tr>
+        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Web Archive Continuity</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.wayback?.available ? "Yes" : "—"}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">${waybackNote}</td></tr>
+      </table>
+    </div>
+  `;
+
+  return { scorecardHtml, exhibitsHtml };
+}
+
+async function generateDiligenceBody(ws, ctx, account, ev) {
+  const isWL = account.account_type === "white_label";
+  const brandHeader = isWL && account.brand_name ? account.brand_name : "Preferred Outcomes // Intelligence Desk";
+  const accent = isWL && ctx.brand_accent ? ctx.brand_accent : "#14362B";
+
+  const prompt = `You are a senior OSINT due diligence analyst writing a confidential pre-transaction / background dossier for ${brandHeader}.
+Target: ${ws.target_company} (${ws.target_url}) | Market/Location: ${ctx.target_market || "General"} | Engagement Focus: ${ctx.primary_offer || "Counterparty & Site Due Diligence"}
+Additional Client Context: ${ctx.notes || "None"}
+OSINT Clearance Score: ${ev.riskScore}/100 | Verdict: ${ev.verdict}
+
+STRICT ANALYTICAL RULES:
+1. Ground EVERY claim, quote, date, and URL strictly in the JSON evidence below. Never invent lawsuits, turnover numbers, or lease terms.
+2. TRANSPARENCY GUARDRAIL: If a search vector (e.g., litigation or commercial lease records) returned no adverse hits or only unrelated noise, explicitly state: "No adverse public records surfaced in open-web capture; verify via private title/court/financial disclosures prior to closing."
+3. Distinguish clearly between verified adverse signals vs. unverified forum chatter.
+4. Return ONLY clean inner HTML using <h2>, <h3>, <p>, <ul>, <li>, <blockquote>, and <a href="..."> (headings in Georgia serif color ${accent}, links in ${accent}). NO markdown fences, NO <html>/<body> wrappers.
+5. RETURN EXACTLY TWO MARKED BLOCKS separated by the exact string <!-- EXHIBITS_ANCHOR -->:
+  - ABOVE <!-- EXHIBITS_ANCHOR --> (SECTION I: CLEARANCE VERDICT & CONDITIONS):
+    - Executive Clearance Summary (3 sharp sentences citing the Clearance Score, primary verified findings, and biggest blind spot).
+    - Top 3 Pre-Signing Verification Conditions (3 specific contractual, financial, or interview questions the buyer/candidate must demand before signing).
+  - BELOW <!-- EXHIBITS_ANCHOR --> (SECTION II: OSINT EVIDENCE BY RISK VECTOR):
+    - Legal, Regulatory & Commercial Disputes (cite clickable URLs).
+    - Leadership Stability & Employee Sentiment (cite Glassdoor/Indeed/Reddit threads).
+    - Commercial Lease, Landlord, Site & Municipal Signals (cite exact local/permit/tenant findings or note private verification required).
+    - Customer Billing, Vendor Friction & 1–3★ Review Audit (quote exact reviews/disputes).
+    - Do NOT write a closing sales section.
+
+EVIDENCE JSON:
+${JSON.stringify({
+  gbp: ev.gbp,
+  lowStarReviews: ev.lowStarReviews.map((r) => ({ rating: r.rating, snippet: r.snippet, date: r.date })),
+  litigationHits: ev.litigationHits.map((o) => ({ title: o.title, link: o.link, snippet: o.snippet })),
+  employeeHits: ev.employeeHits.map((o) => ({ title: o.title, link: o.link, snippet: o.snippet })),
+  siteLeaseHits: ev.siteLeaseHits.map((o) => ({ title: o.title, link: o.link, snippet: o.snippet })),
+  billingVendorHits: ev.billingVendorHits.map((o) => ({ title: o.title, link: o.link, snippet: o.snippet })),
+  newsHits: ev.newsHits.map((n) => ({ title: n.title, link: n.link, date: n.date })),
+  wayback: ev.wayback,
+  siteExcerpt: ev.siteText.slice(0, 3000)
+})}`;
+
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "gpt-4.1", temperature: 0.2, messages: [{ role: "user", content: prompt }] })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(`OpenAI error: ${JSON.stringify(data)}`);
+  return data.choices[0].message.content.replace(/^```html\s*/i, "").replace(/```\s*$/, "").trim();
+}
+
+// ============================================================================
+// 4. STANDARD PRACTICE I & II SYNTHESIS + DUAL-MODEL FAITHFULNESS AUDIT
 // ============================================================================
 async function generateDossierBody(ws, ctx, account, ev, poIndex, geoProbe) {
   const services = JSON.parse(ws.active_services_json || "[]");
@@ -498,18 +800,18 @@ Deterministic Visibility Index: ${poIndex.score}/100 (${poIndex.tier}) | Categor
 STRICT ANALYTICAL RULES:
 1. Ground EVERY claim, number, review quote, and URL strictly in the JSON evidence below. Never fabricate data.
 2. MISSING DATA GUARDRAIL: If gbp is null or a rival's rating is null, NEVER claim they have a "clean reputation", "0 reviews", or "no negative sentiment". Explicitly state "External Google Business Profile not matched in live capture."
-3. BANNED FILLER: Never write vague consultant advice like "conduct a gap analysis", "enhance strategies", "boost rankings", or "emulate competitors". Every executable move MUST name a concrete asset, page, schema, rival wedge, or review friction cluster found in the evidence.
-4. Return ONLY clean inner HTML using <h2>, <h3>, <p>, <ul>, <li>, <blockquote>, and <a href="..."> (inline-styled subtly for ivory editorial readability: headings in Georgia serif color ${accent}, links in ${accent}). NO markdown code fences, NO <html>/<body> wrappers.
-5. DO NOT repeat the Scorecard or Exhibit tables (the system injects them automatically).
+3. WATCHLIST ISOLATION: In the Competitor-by-Competitor Teardown, ONLY profile the rivals inside ev.rivals. Keep unwatched AI leaders (geoProbe.actualLeaders) strictly inside the AI-Search Displacement section.
+4. BANNED FILLER: Never write vague consultant advice like "conduct a gap analysis" or "enhance strategies". Every executable move MUST name a concrete asset, page, schema, rival wedge, or review friction cluster found in the evidence.
+5. Return ONLY clean inner HTML using <h2>, <h3>, <p>, <ul>, <li>, <blockquote>, and <a href="..."> (headings in Georgia serif color ${accent}, links in ${accent}). NO markdown fences, NO <html>/<body> wrappers.
 6. RETURN EXACTLY TWO MARKED BLOCKS separated by the exact string <!-- EXHIBITS_ANCHOR -->:
   - ABOVE <!-- EXHIBITS_ANCHOR --> (SECTION I: EXECUTIVE BRIEF):
     - Core Verdict (3 sharp sentences citing the exact Index, AI Share-of-Voice %, SERP rank, and #1 structural gap).
     - Top 3 Immediate Executable Moves (numbered 1-3, each with a bold action title, exact target page/rival/metric, and expected commercial impact). ZERO sales pitch here.
   - BELOW <!-- EXHIBITS_ANCHOR --> (SECTION II: DEEP EVIDENCE & COUNTER-INTELLIGENCE):
-    - Competitor-by-Competitor Teardown (for each rival: positioning wedge, technical/offer advantage over target, verified 1–3★ review weaknesses or unverified status, and clickable source URLs).
-    - Live Review & Third-Party Perception Audit (quote exact 1–3★ Google reviews and third-party complaint threads found for target and rivals; cite exact GBP rating and review count).
-    - AI-Search (GEO) & SERP Displacement Analysis (name the exact firms in geoProbe.actualLeaders that AI recommended instead and the exact domains ranking in offerSerp, explaining why they are capturing visibility).
-    - Do NOT write a closing sales section (the system appends the Direct or White-Label Execution Path automatically).
+    - Competitor-by-Competitor Teardown (ONLY the rivals in ev.rivals: positioning wedge, technical/offer advantage, verified 1–3★ review weaknesses or unverified status, clickable source URLs).
+    - Live Review & Third-Party Perception Audit (quote exact 1–3★ Google reviews and third-party complaint threads found for target and rivals).
+    - AI-Search (GEO) & SERP Displacement Analysis (name the exact firms in geoProbe.actualLeaders that AI recommended instead and the exact domains ranking in offerSerp).
+    - Do NOT write a closing sales section.
 
 EVIDENCE JSON:
 ${JSON.stringify({
@@ -534,7 +836,7 @@ ${JSON.stringify({
   return data.choices[0].message.content.replace(/^```html\s*/i, "").replace(/```\s*$/, "").trim();
 }
 
-async function runGeminiFaithfulnessAudit(draftHtml, ev, geoProbe) {
+async function runGeminiFaithfulnessAudit(draftHtml, evidenceSummary) {
   if (!GEMINI_API_KEY) return { audited: false, note: "Single-Model Run (GEMINI_API_KEY not set)" };
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY.trim()}`, {
@@ -543,7 +845,7 @@ async function runGeminiFaithfulnessAudit(draftHtml, ev, geoProbe) {
       body: JSON.stringify({
         contents: [{
           parts: [{
-            text: `Audit this HTML intelligence dossier against the raw evidence. Reply with ONE short line starting with "VERIFIED:" if all numbers/claims are grounded, or "FLAGGED:" followed by any ungrounded claim.\n\nDRAFT:\n${draftHtml.slice(0, 9000)}\n\nEVIDENCE:\n${JSON.stringify({ gbp: ev.gbp, lowStarCount: ev.lowStarReviews.length, geoProbe: geoProbe.results, actualLeaders: geoProbe.actualLeaders, rivals: ev.rivalSnapshots.map((r) => ({ name: r.name, rating: r.rating, reviews: r.reviewCount })) })}`
+            text: `Audit this HTML intelligence dossier against the raw evidence. Reply with ONE short line starting with "VERIFIED:" if all numbers/claims are grounded, or "FLAGGED:" followed by any ungrounded claim.\n\nDRAFT:\n${draftHtml.slice(0, 9000)}\n\nEVIDENCE:\n${JSON.stringify(evidenceSummary)}`
           }]
         }]
       })
@@ -557,17 +859,16 @@ async function runGeminiFaithfulnessAudit(draftHtml, ev, geoProbe) {
 }
 
 // ============================================================================
-// 6. FULL EDITORIAL SPECIMEN WRAPPER + DIRECT / WHITE-LABEL EXECUTION PATHS
+// 5. EDITORIAL EMAIL WRAPPER (SUPPORTS BOTH STANDARD & OSINT DILIGENCE)
 // ============================================================================
-function assembleFinalEmail(ws, ctx, account, ev, poIndex, geoProbe, bodyHtml, audit) {
+function assembleFinalEmail({ ws, ctx, account, uniqueSourceCount, scorecardHtml, exhibitsHtml, bodyHtml, audit, isDiligence }) {
   const isWL = account.account_type === "white_label";
   const brandHeader = isWL && account.brand_name ? account.brand_name.toUpperCase() : "PREFERRED OUTCOMES // INTELLIGENCE DESK";
   const accent = isWL && ctx.brand_accent ? ctx.brand_accent : "#14362B";
   const services = JSON.parse(ws.active_services_json || "[]");
   const dateStr = new Date().toISOString().split("T")[0];
-  const dossierId = `DOSSIER-${ws.workspace_id.slice(0, 6).toUpperCase()}`;
+  const dossierId = `${isDiligence ? "OSINT" : "DOSSIER"}-${ws.workspace_id.slice(0, 6).toUpperCase()}`;
 
-  const { scorecardHtml, exhibitsHtml } = buildVisualModules(ws, ev, poIndex, geoProbe, accent);
   const parts = bodyHtml.split("<!-- EXHIBITS_ANCHOR -->");
   const execPart = parts[0] || bodyHtml;
   const deepPart = parts[1] || "";
@@ -578,23 +879,33 @@ function assembleFinalEmail(ws, ctx, account, ev, poIndex, geoProbe, bodyHtml, a
     executionBlock = `
       <div style="margin-top:30px;padding:22px 24px;background:#FAF9F6;border:1px solid #E5E2DC;border-left:3px solid ${accent};">
         <div style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:${accent};margin-bottom:6px;">RECOMMENDED IMPLEMENTATION SPRINTS</div>
-        <p style="margin:0;font-size:14px;line-height:1.6;color:#141413;">To close the visibility and competitive gaps documented in this brief, we recommend scoping a focused implementation sprint across our core delivery tracks (<strong>${agencySvcs}</strong>). Reply directly to this dispatch to greenlight Phase 1 for next week's cycle.</p>
+        <p style="margin:0;font-size:14px;line-height:1.6;color:#141413;">To address the findings documented in this brief, we recommend scoping a focused implementation sprint across our core delivery tracks (<strong>${agencySvcs}</strong>). Reply directly to this dispatch to greenlight Phase 1 for next week's cycle.</p>
       </div>
     `;
   } else {
     const emailParam = encodeURIComponent(account.contact_email || "");
     const compParam = encodeURIComponent(ws.target_company || "");
-    const showGeo = services.some((s) => s.includes("geo") || s.includes("mirror") || s.includes("local"));
-    executionBlock = `
-      <div style="margin-top:30px;padding:22px 24px;background:#FAF9F6;border:1px solid #E5E2DC;border-left:3px solid ${accent};">
-        <div style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:${accent};margin-bottom:6px;">EXECUTION PATHS // INTERNAL TEAM VS. DONE-FOR-YOU</div>
-        <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#141413;">Hand the roadmap in Section I directly to your internal team or agency. If you prefer our desk to execute the fixes directly, the fixed-scope sprints below map to the exact gaps in this dossier:</p>
-        <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.65;color:#141413;">
-          ${showGeo ? `<li style="margin-bottom:8px;"><strong>AI-Search Takeover Sprint ($3,000 one-time):</strong> 25-prompt citation baseline, local/FAQ JSON-LD schema, and citation-engineered authority assets. &rarr; <a href="${SITE_URL}/api/pay?sku=apex-geo-takeover&email=${emailParam}&company=${compParam}" style="color:${accent};font-weight:600;">Initiate Sprint</a></li>` : ""}
-          <li><strong>Rival Displacement Kit ($2,500 one-time):</strong> Counter-positioning battlecards, comparison landing copy, and 1–3★ rival wedge campaigns. &rarr; <a href="${SITE_URL}/api/pay?sku=apex-rival-displacement&email=${emailParam}&company=${compParam}" style="color:${accent};font-weight:600;">Initiate Sprint</a></li>
-        </ul>
-      </div>
-    `;
+    if (isDiligence) {
+      executionBlock = `
+        <div style="margin-top:30px;padding:22px 24px;background:#FAF9F6;border:1px solid #E5E2DC;border-left:3px solid ${accent};">
+          <div style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:${accent};margin-bottom:6px;">NEXT STEP // NEGOTIATION LEVERAGE COUNTER-FILE</div>
+          <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#141413;">Entering a live acquisition, lease, or 6-figure vendor renewal? Upgrade this brief to a turnkey Counter-File with price-reduction anchors, holdback clauses, and table questions:</p>
+          <p style="margin:0;font-size:14px;"><strong>Negotiation Leverage Counter-File ($3,500 one-time, 48h):</strong> &rarr; <a href="${SITE_URL}/api/pay?sku=apex-negotiation-file&email=${emailParam}&company=${compParam}" style="color:${accent};font-weight:600;">Initiate Counter-File</a></p>
+        </div>
+      `;
+    } else {
+      const showGeo = services.some((s) => s.includes("geo") || s.includes("mirror") || s.includes("local"));
+      executionBlock = `
+        <div style="margin-top:30px;padding:22px 24px;background:#FAF9F6;border:1px solid #E5E2DC;border-left:3px solid ${accent};">
+          <div style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:${accent};margin-bottom:6px;">EXECUTION PATHS // INTERNAL TEAM VS. DONE-FOR-YOU</div>
+          <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#141413;">Hand the roadmap in Section I directly to your internal team or agency. If you prefer our desk to execute the fixes directly, the fixed-scope sprints below map to the exact gaps in this dossier:</p>
+          <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.65;color:#141413;">
+            ${showGeo ? `<li style="margin-bottom:8px;"><strong>AI-Search Takeover Sprint ($3,000 one-time):</strong> 25-prompt citation baseline, local/FAQ JSON-LD schema, and citation-engineered authority assets. &rarr; <a href="${SITE_URL}/api/pay?sku=apex-geo-takeover&email=${emailParam}&company=${compParam}" style="color:${accent};font-weight:600;">Initiate Sprint</a></li>` : ""}
+            <li><strong>Rival Displacement Kit ($2,500 one-time):</strong> Counter-positioning battlecards, comparison landing copy, and 1–3★ rival wedge campaigns. &rarr; <a href="${SITE_URL}/api/pay?sku=apex-rival-displacement&email=${emailParam}&company=${compParam}" style="color:${accent};font-weight:600;">Initiate Sprint</a></li>
+          </ul>
+        </div>
+      `;
+    }
   }
 
   return `
@@ -604,8 +915,8 @@ function assembleFinalEmail(ws, ctx, account, ev, poIndex, geoProbe, bodyHtml, a
           <tr>
             <td>
               <div style="font-family:'Courier New',monospace;font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:${accent};">${brandHeader}</div>
-              <h1 style="font-family:Georgia,'Times New Roman',serif;font-weight:500;font-size:26px;color:${accent};margin:8px 0 4px;line-height:1.2;">Intelligence Dossier: ${ws.target_company}</h1>
-              <div style="font-size:13px;color:#5C5B57;">Market: ${ctx.target_market || "General"} &middot; Focus: ${ctx.primary_offer || "Core Services"}</div>
+              <h1 style="font-family:Georgia,'Times New Roman',serif;font-weight:500;font-size:26px;color:${accent};margin:8px 0 4px;line-height:1.2;">${isDiligence ? "OSINT Due Diligence Dossier" : "Intelligence Dossier"}: ${ws.target_company}</h1>
+              <div style="font-size:13px;color:#5C5B57;">Market: ${ctx.target_market || "General"} &middot; Focus: ${ctx.primary_offer || "Core Review"}</div>
             </td>
             <td align="right" valign="top" style="font-family:'Courier New',monospace;font-size:10px;color:#5C5B57;line-height:1.6;white-space:nowrap;">
               ${dossierId}<br/>${dateStr}<br/>CONFIDENTIAL
@@ -614,22 +925,14 @@ function assembleFinalEmail(ws, ctx, account, ev, poIndex, geoProbe, bodyHtml, a
         </table>
 
         ${scorecardHtml}
-
-        <div style="font-size:14.5px;line-height:1.7;color:#141413;">
-          ${execPart}
-        </div>
-
+        <div style="font-size:14.5px;line-height:1.7;color:#141413;">${execPart}</div>
         ${exhibitsHtml}
-
-        <div style="font-size:14.5px;line-height:1.7;color:#141413;">
-          ${deepPart}
-        </div>
-
+        <div style="font-size:14.5px;line-height:1.7;color:#141413;">${deepPart}</div>
         ${executionBlock}
 
         <div style="margin-top:28px;padding-top:16px;border-top:1px solid #E5E2DC;font-family:'Courier New',monospace;font-size:11px;color:#5C5B57;line-height:1.6;">
           <strong style="color:${accent};">VERIFICATION &amp; PROVENANCE STAMP:</strong>
-          Audited against <strong>${ev.uniqueSourceCount}</strong> live public sources &middot;
+          Audited against <strong>${uniqueSourceCount}</strong> live public sources &middot;
           ${audit.audited ? "Cross-Model Faithfulness Verified (Dual-LLM Gate)" : "Primary Model Verified"} &middot;
           Archived in Evidence Vault (${dateStr}).<br/>
           <span style="font-family:Inter,sans-serif;font-size:11px;">Confidential Client Dossier &mdash; prepared exclusively for authorized recipients.</span>
@@ -640,7 +943,7 @@ function assembleFinalEmail(ws, ctx, account, ev, poIndex, geoProbe, bodyHtml, a
 }
 
 // ============================================================================
-// 7. FULFILLMENT RUNNER
+// 6. FULFILLMENT RUNNER (ROUTES PRACTICE III OSINT VS PRACTICES I/II)
 // ============================================================================
 async function runFulfillment() {
   const rows = await d1Query(`
@@ -655,19 +958,52 @@ async function runFulfillment() {
   for (const ws of rows) {
     let ctx = {};
     try { ctx = JSON.parse(ws.context_notes || "{}"); } catch { ctx = { notes: ws.context_notes || "" }; }
+    const services = JSON.parse(ws.active_services_json || "[]");
 
-    console.log(`[PO Engine] Collecting live evidence & AI-Search probes for ${ws.target_company}...`);
-    const ev = await collectEvidence(ws, ctx);
-    const geoProbe = await runGeoProbe(ws, ctx, ev.rivalSnapshots);
-    const poIndex = computePOIndex(ws, ev, geoProbe);
-    const bodyHtml = await generateDossierBody(ws, ctx, ws, ev, poIndex, geoProbe);
-    const audit = await runGeminiFaithfulnessAudit(bodyHtml, ev, geoProbe);
-    const finalHtml = assembleFinalEmail(ws, ctx, ws, ev, poIndex, geoProbe, bodyHtml, audit);
+    const gate = shouldRunWorkspaceNow(ws, ctx, services);
+    if (!gate.run) {
+      console.log(`[PO Engine] Holding ${ws.target_company} (${gate.reason}).`);
+      continue;
+    }
+    console.log(`[PO Engine] Dispatching ${ws.target_company} (${gate.reason}).`);
+
+    const isDiligence = services.some((s) => s === "svc-employer-diligence" || s === "svc-target-osint" || s === "apex-negotiation-file");
+    const accent = ws.account_type === "white_label" && ctx.brand_accent ? ctx.brand_accent : "#14362B";
+
+    let finalHtml = "";
+    let subject = "";
+    let audit = { audited: false, note: "" };
+    const brandName = ws.account_type === "white_label" && ws.brand_name ? ws.brand_name : "Preferred Outcomes";
+
+    if (isDiligence) {
+      console.log(`[PO Engine] Running Practice III OSINT Due Diligence sweep for ${ws.target_company}...`);
+      const ev = await collectDiligenceEvidence(ws, ctx);
+      const { scorecardHtml, exhibitsHtml } = buildDiligenceVisuals(ev, accent);
+      const bodyHtml = await generateDiligenceBody(ws, ctx, ws, ev);
+      audit = await runGeminiFaithfulnessAudit(bodyHtml, {
+        riskScore: ev.riskScore, verdict: ev.verdict,
+        litigationCount: ev.litigationHits.length, employeeCount: ev.employeeHits.length,
+        billingCount: ev.billingVendorHits.length, gbp: ev.gbp
+      });
+      finalHtml = assembleFinalEmail({ ws, ctx, account: ws, uniqueSourceCount: ev.uniqueSourceCount, scorecardHtml, exhibitsHtml, bodyHtml, audit, isDiligence: true });
+      subject = `${brandName} — OSINT Due Diligence Dossier: ${ws.target_company} (${ev.verdict})`;
+    } else {
+      console.log(`[PO Engine] Collecting live evidence & AI-Search probes for ${ws.target_company}...`);
+      const ev = await collectEvidence(ws, ctx);
+      const geoProbe = await runGeoProbe(ws, ctx, ev.rivalSnapshots);
+      const poIndex = computePOIndex(ws, ev, geoProbe);
+      const { scorecardHtml, exhibitsHtml } = buildVisualModules(ws, ev, poIndex, geoProbe, accent);
+      const bodyHtml = await generateDossierBody(ws, ctx, ws, ev, poIndex, geoProbe);
+      audit = await runGeminiFaithfulnessAudit(bodyHtml, {
+        gbp: ev.gbp, lowStarCount: ev.lowStarReviews.length,
+        geoProbe: geoProbe.results, actualLeaders: geoProbe.actualLeaders,
+        rivals: ev.rivalSnapshots.map((r) => ({ name: r.name, rating: r.rating, reviews: r.reviewCount }))
+      });
+      finalHtml = assembleFinalEmail({ ws, ctx, account: ws, uniqueSourceCount: ev.uniqueSourceCount, scorecardHtml, exhibitsHtml, bodyHtml, audit, isDiligence: false });
+      subject = `${brandName} — Intelligence Dossier: ${ws.target_company} (Index: ${poIndex.score}/100)`;
+    }
 
     const recipients = JSON.parse(ws.delivery_emails_json || "[]");
-    const brandName = ws.account_type === "white_label" && ws.brand_name ? ws.brand_name : "Preferred Outcomes";
-    const subject = `${brandName} — Intelligence Dossier: ${ws.target_company} (Index: ${poIndex.score}/100)`;
-
     if (RESEND_API_KEY && recipients.length) {
       await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -683,7 +1019,6 @@ async function runFulfillment() {
     }
 
     await d1Query(`UPDATE workspaces SET last_delivered_at = CURRENT_TIMESTAMP WHERE workspace_id = ?`, [ws.workspace_id]);
-
     if (ws.schedule === "one_time") {
       await d1Query(`UPDATE workspaces SET status = 'completed' WHERE workspace_id = ?`, [ws.workspace_id]);
     }
@@ -691,7 +1026,7 @@ async function runFulfillment() {
 }
 
 // ============================================================================
-// 8. AUTOMATED OUTREACH RUNNER (WARMUP-GATED + 80/20 LEARNING + PLAIN TEXT)
+// 7. AUTOMATED OUTREACH RUNNER (WARMUP-GATED + 80/20 LEARNING + PLAIN TEXT)
 // ============================================================================
 async function sendOutreachPlainText(from, to, subject, text) {
   if (!RESEND_API_KEY) return false;
@@ -788,28 +1123,24 @@ Verified Findings: ${p.prescan_findings_json || "Local AI-search & competitor ga
 }
 
 // ============================================================================
-// 9. LIFECYCLE RUNNER (21-DAY WHITE-LABEL PILOT STATE MACHINE)
+// 8. LIFECYCLE RUNNER (21-DAY WHITE-LABEL PILOT STATE MACHINE)
 // ============================================================================
 async function runLifecycle() {
   const pilots = await d1Query(`SELECT * FROM pilot_workspaces WHERE status = 'active'`);
   console.log(`[PO Lifecycle] Checking ${pilots.length} active 21-day pilot(s).`);
-
   const fromAddr = SENDER_FLEET[0].from;
 
   for (const pilot of pilots) {
-    const startedMs = new Date(pilot.started_at).getTime();
+    const startedMs = parseD1Utc(pilot.started_at);
     const days = Math.floor((Date.now() - startedMs) / 86400000);
 
-    // Day 22: Hard Auto-Pause
     if (days >= 22) {
       await d1Query(`UPDATE pilot_workspaces SET status = 'paused_day22', last_milestone = 'day_22_paused' WHERE pilot_id = ?`, [pilot.pilot_id]);
       await d1Query(`UPDATE workspaces SET status = 'paused' WHERE workspace_id = ?`, [pilot.workspace_id]);
       await logDeskEvent("pilot_paused", pilot.agency_name, `21-day pilot for ${pilot.client_name} auto-paused on Day 22.`);
-      console.log(`[PO Lifecycle] Auto-paused pilot ${pilot.pilot_id} (${pilot.agency_name}).`);
       continue;
     }
 
-    // Day 18: Clean Close
     if (days >= 18 && pilot.last_milestone !== "day_18_close") {
       const emailParam = encodeURIComponent(pilot.agency_email);
       const compParam = encodeURIComponent(pilot.agency_name);
@@ -820,7 +1151,6 @@ async function runLifecycle() {
       continue;
     }
 
-    // Day 3: Forward Check
     if (days >= 3 && days < 8 && pilot.last_milestone === "day_0_agreed") {
       const text = `Hi ${pilot.agency_name},\n\nQuick check—did you get a chance to forward the Day-1 white-label brief to ${pilot.client_name}, or want us to tweak the paired agency services before Drop #2 goes out next week?\n\nPreferred Outcomes Desk`;
       await sendOutreachPlainText(fromAddr, pilot.agency_email, `Quick check on ${pilot.client_name}'s brief`, text);
@@ -831,7 +1161,7 @@ async function runLifecycle() {
 }
 
 // ============================================================================
-// 10. MODE ROUTER
+// 9. MODE ROUTER
 // ============================================================================
 async function main() {
   const mode = (process.argv[2] || process.env.PO_MODE || "fulfill").toLowerCase();
