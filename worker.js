@@ -1,7 +1,7 @@
 // ============================================================================
 // PREFERRED OUTCOMES // INTELLIGENCE DESK — CLOUDFLARE WORKER
 // Dynamic Stripe Pricing + 35% Multi-Location + White-Label Isolation
-// + 21-Day Pilot + Partner ?ref= Tracking + Inbound Reply Reader + /desk/ API
+// + 21-Day Pilot + Partner ?ref= Tracking + Gmail Inbound Bridge + 1-Tap Phone Approve
 // ============================================================================
 
 const OUTREACH_FROM = "Preferred Outcomes Desk <desk@preferredoutcomesdesk.com>";
@@ -45,7 +45,7 @@ const EXTRA_LOCATION_MULTIPLIER = 0.65; // 35% off Multi-Location Extension Rate
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "https://preferredoutcomes.org",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type"
+  "Access-Control-Allow-Headers": "Content-Type, X-PO-Secret"
 };
 
 export default {
@@ -61,7 +61,11 @@ export default {
     if (url.pathname === "/api/onboard/submit" && request.method === "POST") return handleSubmitOnboard(request, env);
     if (url.pathname === "/api/onboard/pilot" && request.method === "POST") return handlePilotOnboard(request, env);
 
-    // /desk/ Dashboard APIs
+    // Inbound Gmail Apps Script Bridge + 1-Tap Phone Approval Link
+    if (url.pathname === "/api/inbound/reply" && request.method === "POST") return handleInboundReplyWebhook(request, env);
+    if (url.pathname === "/api/approve" && request.method === "GET") return handleOneTapApprove(url, env);
+
+    // /desk/ Dashboard APIs (Protected by Cloudflare Access)
     if (url.pathname === "/api/desk/replies" && request.method === "GET") return handleGetPendingReplies(env);
     if (url.pathname === "/api/desk/replies/approve" && request.method === "POST") return handleApproveReply(request, env);
     if (url.pathname === "/api/desk/replies/revise" && request.method === "POST") return handleReviseReply(request, env);
@@ -70,14 +74,43 @@ export default {
     return env.ASSETS.fetch(request);
   },
 
-  // --- INBOUND REPLY READER (Cloudflare Email Routing -> Worker) ---
   async email(message, env, ctx) {
     const fromEmail = (message.from || "").toLowerCase();
     const subject = message.headers.get("subject") || "(No Subject)";
     const rawText = await new Response(message.raw).text();
     const bodyText = rawText.split(/\r?\n\r?\n/).slice(1).join("\n\n").slice(0, 4000).trim();
+    await processInboundProspectReply(env, { fromEmail, subject, bodyText });
+  }
+};
 
-    const prompt = `You are the B2B Desk Analyst for Preferred Outcomes.
+// --- SHARED INBOUND REPLY PROCESSOR (Apps Script + Email Routing) ---
+function extractEmailAddress(raw) {
+  const match = String(raw || "").match(/<([^>]+)>/);
+  return (match ? match[1] : String(raw || "")).trim().toLowerCase();
+}
+
+async function handleInboundReplyWebhook(request, env) {
+  const secret = (request.headers.get("X-PO-Secret") || "").trim();
+  if (!env.INBOUND_SECRET || secret !== env.INBOUND_SECRET.trim()) {
+    return jsonResponse({ error: "Unauthorized" }, 401);
+  }
+  try {
+    const { from, subject, body } = await request.json();
+    const fromEmail = extractEmailAddress(from);
+    if (!fromEmail) return jsonResponse({ error: "Missing sender email" }, 400);
+    await processInboundProspectReply(env, {
+      fromEmail,
+      subject: subject || "(No Subject)",
+      bodyText: String(body || "").slice(0, 4000).trim()
+    });
+    return jsonResponse({ ok: true });
+  } catch (e) {
+    return jsonResponse({ error: "Inbound processing failed" }, 500);
+  }
+}
+
+async function processInboundProspectReply(env, { fromEmail, subject, bodyText }) {
+  const prompt = `You are the B2B Desk Analyst for Preferred Outcomes.
 Classify this inbound prospect reply into ONE intent: HOT_READY, WARM_SEND_IT, QUESTION, NOT_NOW, UNSUBSCRIBE, OTHER.
 Then write a concise, plain-text reply (max 80 words, zero fluff, signed "Preferred Outcomes Desk").
 If WARM_SEND_IT or HOT_READY for an agency, include their 21-Day Pilot link: https://preferredoutcomes.org/onboard/?pilot=true
@@ -88,40 +121,88 @@ Subject: ${subject}
 Body:
 ${bodyText}`;
 
-    const aiRes = await callGeminiJSON(env.GEMINI_API_KEY, prompt);
-    const intent = ["HOT_READY", "WARM_SEND_IT", "QUESTION", "NOT_NOW", "UNSUBSCRIBE", "OTHER"].includes(aiRes.intent)
-      ? aiRes.intent
-      : "OTHER";
-    const draftedReply = (aiRes.draft || "").trim();
-    const replyId = crypto.randomUUID();
-    const approvalToken = crypto.randomUUID();
+  const aiRes = await callGeminiJSON(env.GEMINI_API_KEY, prompt);
+  const intent = ["HOT_READY", "WARM_SEND_IT", "QUESTION", "NOT_NOW", "UNSUBSCRIBE", "OTHER"].includes(aiRes.intent)
+    ? aiRes.intent
+    : "OTHER";
+  const draftedReply = (aiRes.draft || "").trim();
+  const replyId = crypto.randomUUID();
+  const approvalToken = crypto.randomUUID();
+  const siteUrl = env.SITE_URL || "https://preferredoutcomes.org";
+  const ownerEmail = (env.OWNER_EMAIL || "desk@preferredoutcomes.org").trim();
 
-    if (intent === "UNSUBSCRIBE") {
-      await env.DB.prepare(`UPDATE outreach_prospects SET outreach_status='unsubscribed', reply_sentiment='unsubscribe' WHERE contact_email=?`)
-        .bind(fromEmail).run().catch(() => {});
-      await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'suppressed')`)
-        .bind(replyId, fromEmail, subject, bodyText, intent, "", approvalToken).run();
-      return;
-    }
-
-    if (AUTO_SEND_WARM && intent === "WARM_SEND_IT" && draftedReply) {
-      await sendResendPlainText(env, {
-        from: OUTREACH_FROM,
-        to: fromEmail,
-        subject: subject.startsWith("Re:") ? subject : `Re: ${subject}`,
-        text: draftedReply
-      });
-      await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'sent')`)
-        .bind(replyId, fromEmail, subject, bodyText, intent, draftedReply, approvalToken).run();
-      await logDeskEvent(env.DB, "auto_reply_sent", fromEmail, `Auto-sent WARM reply to ${fromEmail}`);
-      return;
-    }
-
-    await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'pending_approval')`)
-      .bind(replyId, fromEmail, subject, bodyText, intent, draftedReply, approvalToken).run();
-    await logDeskEvent(env.DB, "reply_pending", fromEmail, `New ${intent} reply from ${fromEmail} awaiting review`);
+  if (intent === "UNSUBSCRIBE") {
+    await env.DB.prepare(`UPDATE outreach_prospects SET outreach_status='unsubscribed', reply_sentiment='unsubscribe' WHERE contact_email=?`)
+      .bind(fromEmail).run().catch(() => {});
+    await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'suppressed')`)
+      .bind(replyId, fromEmail, subject, bodyText, intent, "", approvalToken).run();
+    return;
   }
-};
+
+  // Update prospect reply metrics in D1
+  await env.DB.prepare(`UPDATE outreach_prospects SET outreach_status='replied', reply_sentiment=? WHERE contact_email=?`)
+    .bind(intent.toLowerCase(), fromEmail).run().catch(() => {});
+
+  if (AUTO_SEND_WARM && intent === "WARM_SEND_IT" && draftedReply) {
+    await sendResendPlainText(env, {
+      from: OUTREACH_FROM,
+      to: fromEmail,
+      subject: subject.startsWith("Re:") ? subject : `Re: ${subject}`,
+      text: draftedReply
+    });
+    await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'sent')`)
+      .bind(replyId, fromEmail, subject, bodyText, intent, draftedReply, approvalToken).run();
+    await logDeskEvent(env.DB, "auto_reply_sent", fromEmail, `Auto-sent WARM reply to ${fromEmail}`);
+    return;
+  }
+
+  await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'pending_approval')`)
+    .bind(replyId, fromEmail, subject, bodyText, intent, draftedReply, approvalToken).run();
+  await logDeskEvent(env.DB, "reply_pending", fromEmail, `New ${intent} reply from ${fromEmail} awaiting approval`);
+
+  // Send 1-Tap Phone Approval Ping
+  const approveUrl = `${siteUrl}/api/approve?token=${encodeURIComponent(approvalToken)}`;
+  const deskUrl = `${siteUrl}/desk/`;
+  await sendResendEmail(env, {
+    to: ownerEmail,
+    subject: `[${intent}] Reply from ${fromEmail}`,
+    html: `
+      <div style="font-family:-apple-system,BlinkMacSystemFont,Inter,sans-serif;max-width:600px;color:#141413;">
+        <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#14362B;font-weight:700;">PREFERRED OUTCOMES // INBOUND REPLY (${intent})</div>
+        <p style="font-size:13px;color:#555;"><strong>From:</strong> ${escapeHtml(fromEmail)}<br/><strong>Subject:</strong> ${escapeHtml(subject)}</p>
+        <div style="background:#F6F5F0;border-left:3px solid #14362B;padding:12px;font-size:13px;white-space:pre-wrap;margin-bottom:16px;">${escapeHtml(bodyText)}</div>
+        <div style="font-size:12px;font-weight:700;color:#14362B;margin-bottom:6px;">PROPOSED AI DRAFT:</div>
+        <div style="background:#FFFFFF;border:1px solid #D8D4C8;padding:12px;font-size:13px;white-space:pre-wrap;margin-bottom:18px;">${escapeHtml(draftedReply || "(No draft generated — open Desk to reply manually)")}</div>
+        <p>
+          <a href="${approveUrl}" style="display:inline-block;background:#14362B;color:#FAF9F6;padding:11px 18px;text-decoration:none;font-weight:600;font-size:13px;margin-right:10px;">1-Tap Approve &amp; Send &rarr;</a>
+          <a href="${deskUrl}" style="display:inline-block;background:#EAE6DA;color:#14362B;padding:11px 16px;text-decoration:none;font-weight:600;font-size:13px;">Edit / Re-Draft in Desk</a>
+        </p>
+      </div>
+    `
+  });
+}
+
+async function handleOneTapApprove(url, env) {
+  const token = (url.searchParams.get("token") || "").trim();
+  if (!token) return new Response("Missing approval token.", { status: 400 });
+
+  const row = await env.DB.prepare(`SELECT * FROM inbound_replies WHERE approval_token = ?`).bind(token).first();
+  if (!row) return new Response("Invalid or expired approval link.", { status: 404 });
+  if (row.status === "sent") {
+    return new Response(`<html><body style="font-family:sans-serif;padding:40px;background:#FAF9F6;color:#14362B;"><h2>Already Sent</h2><p>Your reply to ${escapeHtml(row.from_email)} was already dispatched.</p></body></html>`, { headers: { "Content-Type": "text/html" } });
+  }
+
+  await sendResendPlainText(env, {
+    from: OUTREACH_FROM,
+    to: row.from_email,
+    subject: row.subject?.startsWith("Re:") ? row.subject : `Re: ${row.subject || "Quick follow-up"}`,
+    text: row.drafted_reply || ""
+  });
+  await env.DB.prepare(`UPDATE inbound_replies SET status = 'sent' WHERE reply_id = ?`).bind(row.reply_id).run();
+  await logDeskEvent(env.DB, "reply_approved", row.from_email, `1-tap approved & sent reply to ${row.from_email}`);
+
+  return new Response(`<html><body style="font-family:sans-serif;padding:40px;background:#FAF9F6;color:#14362B;"><h2>Approved &amp; Dispatched</h2><p>Plain-text reply sent to <strong>${escapeHtml(row.from_email)}</strong> from desk@preferredoutcomesdesk.com.</p></body></html>`, { headers: { "Content-Type": "text/html" } });
+}
 
 function appendDynamicLineItems(form, serviceKeys, locationCount = 1) {
   let idx = 0;
@@ -335,7 +416,7 @@ async function handleStripeWebhook(request, env) {
       await sendResendEmail(env, {
         to: email,
         subject: "Preferred Outcomes — Private Onboarding Portal",
-        html: `<p>Thank you for initiating your desk with Preferred Outcomes.</p><p>Submit your exact branch/target URLs, Google Business Profile name, target market, and competitor watchlist securely here:</p><p><a href="${siteUrl}/onboard/?session_id=${session.id}">Open Private Onboarding Portal &rarr;</a></p>`
+        html: `<div style="font-family:Inter,-apple-system,sans-serif;max-width:600px;background:#FAF9F6;padding:28px;border:1px solid #E5E2DC;"><div style="font-family:'Courier New',monospace;font-size:11px;letter-spacing:1.4px;color:#14362B;margin-bottom:10px;">PREFERRED OUTCOMES // INTELLIGENCE DESK</div><h2 style="font-family:Georgia,serif;color:#14362B;margin:0 0 12px;">Desk Provisioned — Lock Your Targets</h2><p style="font-size:14px;line-height:1.6;color:#141413;">Your engagement with Preferred Outcomes has been cleared and your isolated workspace is provisioned. Use the private portal below to submit your target details and watchlist. Automated collection and dual-model verification begin immediately upon submission.</p><p style="margin:22px 0;"><a href="${siteUrl}/onboard/?session_id=${session.id}" style="display:inline-block;background:#14362B;color:#FAF9F6;padding:12px 20px;text-decoration:none;font-weight:600;font-size:14px;">Open Private Onboarding Portal &rarr;</a></p><p style="font-size:12px;color:#57534E;border-top:1px solid #E5E2DC;padding-top:12px;">All submitted targets, watchlists, and resulting dossiers are held in strict confidence and never shared or cross-referenced.</p></div>`
       });
     }
 
@@ -431,7 +512,6 @@ async function handleSubmitOnboard(request, env) {
     const purchasedServices = JSON.parse(account.purchased_services_json || "[]");
     const finalRef = (account.ref_partner || ref_partner || "").trim().toLowerCase();
 
-    // Calculate monthly value in USD for partner ledger
     const monthlyValueUsd = Math.round(
       purchasedServices.reduce((sum, id) => {
         const item = CATALOG_MAP[id];
@@ -496,7 +576,6 @@ async function handlePilotOnboard(request, env) {
       return jsonResponse({ error: "Please enter your agency name, work email, and 1 client target." }, 400);
     }
 
-    // Hard cap: max 3 active pilots at once
     const countRow = await env.DB.prepare(`SELECT COUNT(*) as cnt FROM pilot_workspaces WHERE status = 'active'`).first();
     if (countRow && countRow.cnt >= 3) {
       return jsonResponse({ error: "All 3 active 21-Day Pilot seats are currently full. Please email desk@preferredoutcomesdesk.com to reserve the next slot." }, 429);
