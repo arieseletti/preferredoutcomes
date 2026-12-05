@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PO Desk // Control Panel</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#14362B" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314362B'/%3E%3Ctext x='16' y='21.5' text-anchor='middle' fill='%23FAF9F6' font-family='Georgia,serif' font-size='13.5' font-weight='500' letter-spacing='0.4'%3EP/O%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root { --bg: #FAF9F6; --ink: #141413; --forest: #14362B; --border: #D8D4C8; --muted: #666; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; background: var(--bg); color: var(--ink); padding: 28px 16px; }
+    .wrap { max-width: 880px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 1.25rem; color: var(--forest); letter-spacing: 0.04em; text-transform: uppercase; }
+    h2 { font-size: 1rem; color: var(--forest); text-transform: uppercase; letter-spacing: 0.05em; margin: 28px 0 12px; }
+    .card { background: #FFF; border: 1px solid var(--border); padding: 16px; margin-bottom: 14px; }
+    .meta { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    .badge { background: var(--forest); color: #FFF; padding: 2px 8px; font-size: 11px; letter-spacing: 0.05em; }
+    .body-box { font-size: 13px; background: #F6F5F0; padding: 10px; margin-bottom: 10px; white-space: pre-wrap; border-left: 2px solid var(--forest); }
+    textarea, input { width: 100%; padding: 8px; border: 1px solid var(--border); font-family: inherit; font-size: 13px; }
+    .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .row input { flex: 1; min-width: 220px; }
+    button { padding: 8px 14px; cursor: pointer; font-size: 13px; font-weight: 600; }
+    .btn-primary { background: var(--forest); color: #FFF; border: none; }
+    .btn-secondary { background: #EAE6DA; color: var(--forest); border: 1px solid var(--forest); }
+    table { width: 100%; border-collapse: collapse; background: #FFF; border: 1px solid var(--border); font-size: 13px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: #F4F2EC; color: var(--forest); text-transform: uppercase; font-size: 11px; letter-spacing: 0.05em; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Preferred Outcomes // Desk</h1>
+      <button class="btn-secondary" onclick="refreshAll()">Refresh</button>
+    </header>
+
+    <section>
+      <h2>Pending Prospect Replies</h2>
+      <div id="replies-list">Loading pending replies...</div>
+    </section>
+
+    <section>
+      <h2>Partner Referral Ledger (?ref=)</h2>
+      <div id="partners-list">Loading partner ledger...</div>
+    </section>
+  </div>
+
+  <script>
+    async function loadPendingReplies() {
+      const container = document.getElementById("replies-list");
+      try {
+        const res = await fetch("/api/desk/replies");
+        const { replies } = await res.json();
+        if (!replies || !replies.length) {
+          container.innerHTML = '<p style="color:#666; font-size:14px;">Queue clear — no replies awaiting approval.</p>';
+          return;
+        }
+        container.innerHTML = replies.map(r => `
+          <div class="card" id="card-${r.reply_id}">
+            <div class="meta">
+              <strong>${r.from_email}</strong>
+              <span class="badge">${r.intent}</span>
+            </div>
+            <div class="body-box">${r.body_text}</div>
+            <label style="font-size:12px; font-weight:700; color:#14362B;">AI Drafted Reply (Editable):</label>
+            <textarea id="draft-${r.reply_id}" rows="4" style="margin-top:6px;">${r.drafted_reply || ""}</textarea>
+            <div class="row">
+              <input id="fb-${r.reply_id}" type="text" placeholder="Revise because... (e.g., too salesy, mention 5-seat tier)" />
+              <button class="btn-secondary" onclick="reviseReply('${r.reply_id}')">Re-Draft</button>
+              <button class="btn-primary" onclick="approveReply('${r.reply_id}')">1-Click Approve &amp; Send</button>
+            </div>
+          </div>
+        `).join("");
+      } catch (e) {
+        container.innerHTML = '<p style="color:#b91c1c;">Unable to load replies.</p>';
+      }
+    }
+
+    async function reviseReply(id) {
+      const feedback = document.getElementById(`fb-${id}`).value.trim();
+      if (!feedback) return;
+      const res = await fetch("/api/desk/replies/revise", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reply_id: id, feedback })
+      });
+      const data = await res.json();
+      if (data.draft) {
+        document.getElementById(`draft-${id}`).value = data.draft;
+        document.getElementById(`fb-${id}`).value = "";
+      }
+    }
+
+    async function approveReply(id) {
+      const edited_draft = document.getElementById(`draft-${id}`).value;
+      const res = await fetch("/api/desk/replies/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reply_id: id, edited_draft })
+      });
+      if (res.ok) document.getElementById(`card-${id}`).remove();
+    }
+
+    async function loadPartners() {
+      const container = document.getElementById("partners-list");
+      try {
+        const res = await fetch("/api/desk/partners");
+        const { partners } = await res.json();
+        if (!partners || !partners.length) {
+          container.innerHTML = '<p style="color:#666; font-size:14px;">No partner-attributed active clients yet.</p>';
+          return;
+        }
+        container.innerHTML = `
+          <table>
+            <thead>
+              <tr><th>Partner Ref</th><th>Active Clients</th><th>Active MRR (USD)</th><th>10% Trail Est.</th></tr>
+            </thead>
+            <tbody>
+              ${partners.map(p => `
+                <tr>
+                  <td><strong>${p.ref_partner}</strong></td>
+                  <td>${p.clients}</td>
+                  <td>$${Number(p.mrr || 0).toLocaleString()}/mo</td>
+                  <td>$${Math.round(Number(p.mrr || 0) * 0.10).toLocaleString()}/mo</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      } catch (e) {
+        container.innerHTML = '<p style="color:#b91c1c;">Unable to load partner ledger.</p>';
+      }
+    }
+
+    function refreshAll() {
+      loadPendingReplies();
+      loadPartners();
+    }
+    refreshAll();
+  </script>
+</body>
+</html>
