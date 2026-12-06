@@ -1,7 +1,8 @@
 // ============================================================================
 // PREFERRED OUTCOMES // INTELLIGENCE DESK — CLOUDFLARE WORKER
 // Dynamic Stripe Pricing + 35% Multi-Location + White-Label Isolation
-// + 21-Day Pilot + Partner ?ref= Tracking + Gmail Inbound Bridge + 1-Tap Phone Approve
+// + Self-Serve Multi-Seat & Seat-Limit Upsells + 21-Day Pilot + Partner ?ref=
+// + Gmail Inbound Bridge + 1-Tap Phone Approve
 // ============================================================================
 
 const OUTREACH_FROM = "Preferred Outcomes Desk <desk@preferredoutcomesdesk.com>";
@@ -21,6 +22,10 @@ const CATALOG_MAP = {
   "svc-wl-single":          { name: "Single-Track White-Label Desk (5 Seats)",  type: "recurring", amountCents: 150000, interval: "month" },
   "svc-wl-full-5":          { name: "Full-Desk Boutique Partner (5 Seats)",     type: "recurring", amountCents: 250000, interval: "month" },
   "svc-wl-full":            { name: "Full-Desk White-Label Partner (10 Seats)", type: "recurring", amountCents: 450000, interval: "month" },
+
+  // --- Self-Serve Seat Expansion Packs (Triggered at Seat Cap) ---
+  "svc-wl-extra-seat":      { name: "Additional White-Label Client Seat (+1 Seat)",    type: "recurring", amountCents: 25000,  interval: "month", addSeats: 1 },
+  "svc-wl-extra-5":         { name: "White-Label 5-Seat Expansion Pack (+5 Seats)",    type: "recurring", amountCents: 100000, interval: "month", addSeats: 5 },
 
   // --- Off-Menu Recurring, Seasonal & High-Ticket Apex Kits ---
   "off-quarterly-pulse":    { name: "Quarterly Pulse Audit",                    type: "recurring", amountCents: 90000,  interval: "month", intervalCount: 3 },
@@ -59,6 +64,7 @@ export default {
     if (url.pathname === "/api/webhook/stripe" && request.method === "POST") return handleStripeWebhook(request, env);
     if (url.pathname === "/api/onboard/session" && request.method === "GET") return handleGetOnboardSession(url, env);
     if (url.pathname === "/api/onboard/submit" && request.method === "POST") return handleSubmitOnboard(request, env);
+    if (url.pathname === "/api/onboard/upgrade" && request.method === "POST") return handleOnboardUpgrade(request, env);
     if (url.pathname === "/api/onboard/pilot" && request.method === "POST") return handlePilotOnboard(request, env);
 
     // Inbound Gmail Apps Script Bridge + 1-Tap Phone Approval Link
@@ -139,7 +145,6 @@ ${bodyText}`;
     return;
   }
 
-  // Update prospect reply metrics in D1
   await env.DB.prepare(`UPDATE outreach_prospects SET outreach_status='replied', reply_sentiment=? WHERE contact_email=?`)
     .bind(intent.toLowerCase(), fromEmail).run().catch(() => {});
 
@@ -160,7 +165,6 @@ ${bodyText}`;
     .bind(replyId, fromEmail, subject, bodyText, intent, draftedReply, approvalToken).run();
   await logDeskEvent(env.DB, "reply_pending", fromEmail, `New ${intent} reply from ${fromEmail} awaiting approval`);
 
-  // Send 1-Tap Phone Approval Ping
   const approveUrl = `${siteUrl}/api/approve?token=${encodeURIComponent(approvalToken)}`;
   const deskUrl = `${siteUrl}/desk/`;
   await sendResendEmail(env, {
@@ -243,11 +247,13 @@ async function handleCheckout(request, env) {
     }
 
     if (services.includes("svc-license")) {
+      const ownerEmail = (env.OWNER_EMAIL || "desk@preferredoutcomes.org").trim();
       await sendResendEmail(env, {
-        to: "desk@preferredoutcomes.org",
+        to: ownerEmail,
         subject: `Turnkey Licensing Inquiry — ${company}`,
         html: `<p><strong>Principal:</strong> ${escapeHtml(name)}<br><strong>Email:</strong> ${escapeHtml(email)}<br><strong>Company:</strong> ${escapeHtml(company)}<br><strong>Partner Ref:</strong> ${escapeHtml(refClean || "direct")}<br><strong>Context:</strong> ${escapeHtml(context || "None")}</p>`
       });
+      await logDeskEvent(env.DB, "license_inquiry", company, `Turnkey Engine Licensing inquiry from ${name} (${email})`);
       return jsonResponse({ mode: "inquiry", message: "Licensing inquiry received." });
     }
 
@@ -345,6 +351,52 @@ async function handleOneClickPay(url, env) {
   return new Response("Unable to create payment session.", { status: 500 });
 }
 
+// --- SELF-SERVE SEAT EXPANSION CHECKOUT (/api/onboard/upgrade) ---
+async function handleOnboardUpgrade(request, env) {
+  try {
+    const { session_id, target_sku } = await request.json();
+    if (!session_id || !CATALOG_MAP[target_sku]) {
+      return jsonResponse({ error: "Invalid upgrade selection." }, 400);
+    }
+
+    const account = await env.DB.prepare(`
+      SELECT account_id, stripe_customer_id, contact_email, company_name, seat_limit, ref_partner
+      FROM accounts WHERE stripe_checkout_session_id = ?
+    `).bind(session_id).first();
+
+    if (!account) return jsonResponse({ error: "Account session not found." }, 404);
+
+    const siteUrl = env.SITE_URL || "https://preferredoutcomes.org";
+    const item = CATALOG_MAP[target_sku];
+    const form = new URLSearchParams();
+    form.append("mode", item.type === "recurring" ? "subscription" : "payment");
+    if (item.type === "recurring") {
+      form.append("payment_method_collection", "if_required");
+    }
+    if (account.stripe_customer_id && account.stripe_customer_id.startsWith("cus_")) {
+      form.append("customer", account.stripe_customer_id);
+    } else if (account.contact_email) {
+      form.append("customer_email", account.contact_email);
+    }
+    form.append("success_url", `${siteUrl}/onboard/?session_id=${encodeURIComponent(session_id)}&upgraded=1`);
+    form.append("cancel_url", `${siteUrl}/onboard/?session_id=${encodeURIComponent(session_id)}`);
+    form.append("metadata[upgrade_for_account_id]", account.account_id);
+    form.append("metadata[upgrade_parent_session_id]", session_id);
+    form.append("metadata[company_name]", (account.company_name || "").slice(0, 200));
+    form.append("metadata[services]", target_sku);
+    form.append("metadata[ref_partner]", account.ref_partner || "direct");
+    form.append("allow_promotion_codes", "true");
+
+    appendDynamicLineItems(form, [target_sku], 1);
+
+    const stripeRes = await stripePost(env, "/v1/checkout/sessions", form);
+    if (stripeRes.error) return jsonResponse({ error: stripeRes.error.message || "Upgrade checkout failed." }, 500);
+    return jsonResponse({ url: stripeRes.url });
+  } catch (err) {
+    return jsonResponse({ error: "Unable to initiate seat expansion." }, 500);
+  }
+}
+
 async function handleStripeWebhook(request, env) {
   const payload = await request.text();
   const sigHeader = request.headers.get("stripe-signature");
@@ -365,6 +417,44 @@ async function handleStripeWebhook(request, env) {
     const highestOneTimeId = meta.highest_one_time_id || "";
     const refPartner = (meta.ref_partner || "").trim().toLowerCase();
 
+    // --- SELF-SERVE SEAT EXPANSION / TIER UPGRADE PATH ---
+    if (meta.upgrade_for_account_id) {
+      const existingAcc = await env.DB.prepare(`
+        SELECT account_id, seat_limit, purchased_services_json, company_name, contact_email
+        FROM accounts WHERE account_id = ?
+      `).bind(meta.upgrade_for_account_id).first();
+
+      if (existingAcc) {
+        let newSeatLimit = existingAcc.seat_limit;
+        for (const sku of services) {
+          if (CATALOG_MAP[sku]?.addSeats) {
+            newSeatLimit += CATALOG_MAP[sku].addSeats;
+          } else if (sku === "svc-wl-full" || sku === "yr-wl-full") {
+            newSeatLimit = Math.max(newSeatLimit, 10);
+          } else if (sku === "svc-wl-full-5" || sku === "yr-wl-full-5" || sku === "svc-wl-single" || sku === "yr-wl-single") {
+            newSeatLimit = Math.max(newSeatLimit, 5);
+          }
+        }
+        const prevServices = JSON.parse(existingAcc.purchased_services_json || "[]");
+        const mergedServices = Array.from(new Set([...prevServices, ...services]));
+
+        await env.DB.prepare(`
+          UPDATE accounts
+          SET seat_limit = ?, purchased_services_json = ?, onboarding_completed = 0
+          WHERE account_id = ?
+        `).bind(newSeatLimit, JSON.stringify(mergedServices), existingAcc.account_id).run();
+
+        await logDeskEvent(env.DB, "seat_upgrade", existingAcc.company_name || email, `Expanded seats to ${newSeatLimit} via ${services.join(", ")}`);
+        await sendResendEmail(env, {
+          to: env.OWNER_EMAIL || "desk@preferredoutcomes.org",
+          subject: `Seat Expansion Unlocked — ${existingAcc.company_name || email}`,
+          html: `<p><strong>${escapeHtml(existingAcc.company_name || email)}</strong> upgraded via self-serve portal (${escapeHtml(services.join(", "))}).<br>New seat limit: <strong>${newSeatLimit}</strong>.</p>`
+        });
+      }
+      return new Response("OK", { status: 200 });
+    }
+
+    // --- STANDARD NEW CHECKOUT PATH ---
     const isWhiteLabel = services.some((s) => s.includes("wl-"));
     const baseSeatLimit = services.some((s) => s === "svc-wl-full" || s === "yr-wl-full") ? 10 : isWhiteLabel ? 5 : 1;
     const seatLimit = Math.max(baseSeatLimit, locCount);
@@ -421,10 +511,13 @@ async function handleStripeWebhook(request, env) {
     }
 
     if (email) {
+      const seatNote = seatLimit > 1
+        ? ` Bookmark this private portal link—you can return anytime to activate your remaining seats or expand your desk as you onboard new clients.`
+        : "";
       await sendResendEmail(env, {
         to: email,
         subject: "Preferred Outcomes — Private Onboarding Portal",
-        html: `<div style="font-family:Inter,-apple-system,sans-serif;max-width:600px;background:#FAF9F6;padding:28px;border:1px solid #E5E2DC;"><div style="font-family:'Courier New',monospace;font-size:11px;letter-spacing:1.4px;color:#14362B;margin-bottom:10px;">PREFERRED OUTCOMES // INTELLIGENCE DESK</div><h2 style="font-family:Georgia,serif;color:#14362B;margin:0 0 12px;">Desk Provisioned — Lock Your Targets</h2><p style="font-size:14px;line-height:1.6;color:#141413;">Your engagement with Preferred Outcomes has been cleared and your isolated workspace is provisioned. Use the private portal below to submit your target details and watchlist. Automated collection and dual-model verification begin immediately upon submission.</p><p style="margin:22px 0;"><a href="${siteUrl}/onboard/?session_id=${session.id}" style="display:inline-block;background:#14362B;color:#FAF9F6;padding:12px 20px;text-decoration:none;font-weight:600;font-size:14px;">Open Private Onboarding Portal &rarr;</a></p><p style="font-size:12px;color:#57534E;border-top:1px solid #E5E2DC;padding-top:12px;">All submitted targets, watchlists, and resulting dossiers are held in strict confidence and never shared or cross-referenced.</p></div>`
+        html: `<div style="font-family:Inter,-apple-system,sans-serif;max-width:600px;background:#FAF9F6;padding:28px;border:1px solid #E5E2DC;"><div style="font-family:'Courier New',monospace;font-size:11px;letter-spacing:1.4px;color:#14362B;margin-bottom:10px;">PREFERRED OUTCOMES // INTELLIGENCE DESK</div><h2 style="font-family:Georgia,serif;color:#14362B;margin:0 0 12px;">Desk Provisioned — Lock Your Targets</h2><p style="font-size:14px;line-height:1.6;color:#141413;">Your engagement with Preferred Outcomes has been cleared and your isolated workspace is provisioned. Use the private portal below to submit your target details and watchlist. Automated collection and dual-model verification begin immediately upon submission.${seatNote}</p><p style="margin:22px 0;"><a href="${siteUrl}/onboard/?session_id=${session.id}" style="display:inline-block;background:#14362B;color:#FAF9F6;padding:12px 20px;text-decoration:none;font-weight:600;font-size:14px;">Open Private Onboarding Portal &rarr;</a></p><p style="font-size:12px;color:#57534E;border-top:1px solid #E5E2DC;padding-top:12px;">All submitted targets, watchlists, and resulting dossiers are held in strict confidence and never shared or cross-referenced.</p></div>`
       });
     }
 
@@ -484,11 +577,41 @@ async function handleGetOnboardSession(url, env) {
 
   const account = await env.DB.prepare(`
     SELECT account_id, account_type, contact_name, contact_email, company_name,
-           purchased_services_json, seat_limit, onboarding_completed
+           brand_name, purchased_services_json, seat_limit, onboarding_completed
     FROM accounts WHERE stripe_checkout_session_id = ?
   `).bind(sessionId).first();
 
   if (!account) return jsonResponse({ pending: true, error: "Finalizing payment record. Please refresh in a few seconds." }, 404);
+
+  const { results: existingWs } = await env.DB.prepare(`
+    SELECT workspace_id, target_company, target_url, status, context_notes, created_at
+    FROM workspaces
+    WHERE parent_account_id = ? AND status != 'paused'
+    ORDER BY created_at ASC
+  `).bind(account.account_id).all();
+
+  const configuredWorkspaces = (existingWs || []).map((w) => ({
+    workspace_id: w.workspace_id,
+    target_company: w.target_company,
+    target_url: w.target_url,
+    status: w.status,
+    created_at: w.created_at
+  }));
+
+  // Pull saved agency brand accent & paired services from the most recent workspace
+  let savedAccent = "#14362B";
+  let savedAgencyServices = "";
+  if (existingWs && existingWs.length > 0) {
+    try {
+      const latestCtx = JSON.parse(existingWs[existingWs.length - 1].context_notes || "{}");
+      if (latestCtx.brand_accent) savedAccent = latestCtx.brand_accent;
+      if (latestCtx.agency_services) savedAgencyServices = latestCtx.agency_services;
+    } catch (_) {}
+  }
+
+  const usedSeats = configuredWorkspaces.length;
+  const remainingSeats = Math.max(0, account.seat_limit - usedSeats);
+  const purchasedServices = JSON.parse(account.purchased_services_json || "[]");
 
   return jsonResponse({
     account_id: account.account_id,
@@ -496,9 +619,15 @@ async function handleGetOnboardSession(url, env) {
     contact_name: account.contact_name,
     contact_email: account.contact_email,
     company_name: account.company_name,
-    purchased_services: JSON.parse(account.purchased_services_json || "[]"),
+    brand_name: account.brand_name || "",
+    brand_accent: savedAccent,
+    agency_services: savedAgencyServices,
+    purchased_services: purchasedServices,
     seat_limit: account.seat_limit,
-    onboarding_completed: Boolean(account.onboarding_completed)
+    used_seats: usedSeats,
+    remaining_seats: remainingSeats,
+    configured_workspaces: configuredWorkspaces,
+    onboarding_completed: remainingSeats === 0
   });
 }
 
@@ -516,7 +645,20 @@ async function handleSubmitOnboard(request, env) {
 
     if (!account) return jsonResponse({ error: "Invalid onboarding session." }, 404);
 
-    const allowedWorkspaces = workspaces.slice(0, account.seat_limit);
+    const usedRow = await env.DB.prepare(`
+      SELECT COUNT(*) as cnt FROM workspaces WHERE parent_account_id = ? AND status != 'paused'
+    `).bind(account.account_id).first();
+    const usedSeats = usedRow?.cnt || 0;
+    const remainingSeats = Math.max(0, account.seat_limit - usedSeats);
+
+    if (remainingSeats <= 0) {
+      return jsonResponse({
+        error: "All included client seats are currently active. Expand your seat limit below to add more clients.",
+        seat_limit_reached: true
+      }, 403);
+    }
+
+    const allowedWorkspaces = workspaces.slice(0, remainingSeats);
     const purchasedServices = JSON.parse(account.purchased_services_json || "[]");
     const finalRef = (account.ref_partner || ref_partner || "").trim().toLowerCase();
 
@@ -559,19 +701,28 @@ async function handleSubmitOnboard(request, env) {
         JSON.stringify((ws.competitor_urls || []).slice(0, 5)), JSON.stringify(servicesForWs),
         JSON.stringify(ws.delivery_emails?.length ? ws.delivery_emails : [account.contact_email]),
         ws.locale || "en-US", ws.timezone || "America/New_York", schedule, structuredContext,
-        finalRef, i === 0 ? monthlyValueUsd : 0
+        finalRef, (usedSeats === 0 && i === 0) ? monthlyValueUsd : 0
       ).run();
     }
 
-    await env.DB.prepare(`UPDATE accounts SET onboarding_completed = 1 WHERE account_id = ?`).bind(account.account_id).run();
+    const totalNowUsed = usedSeats + allowedWorkspaces.length;
+    const isNowFull = totalNowUsed >= account.seat_limit;
+    await env.DB.prepare(`UPDATE accounts SET onboarding_completed = ? WHERE account_id = ?`)
+      .bind(isNowFull ? 1 : 0, account.account_id).run();
 
     await sendResendEmail(env, {
-      to: "desk@preferredoutcomes.org",
-      subject: `Onboarding Complete — ${account.account_type.toUpperCase()} (${allowedWorkspaces.length} workspace${allowedWorkspaces.length > 1 ? "s" : ""})`,
-      html: `<p>Account <strong>${escapeHtml(account.contact_email)}</strong> completed onboarding with ${allowedWorkspaces.length} isolated workspace(s). Partner ref: <strong>${escapeHtml(finalRef || "direct")}</strong>.</p>`
+      to: env.OWNER_EMAIL || "desk@preferredoutcomes.org",
+      subject: `Workspace Activated — ${account.account_type.toUpperCase()} (${totalNowUsed}/${account.seat_limit} seats)`,
+      html: `<p>Account <strong>${escapeHtml(account.contact_email)}</strong> activated ${allowedWorkspaces.length} new isolated workspace(s) (${totalNowUsed} of ${account.seat_limit} seats used). Partner ref: <strong>${escapeHtml(finalRef || "direct")}</strong>.</p>`
     });
 
-    return jsonResponse({ ok: true, workspaces_created: allowedWorkspaces.length });
+    return jsonResponse({
+      ok: true,
+      workspaces_created: allowedWorkspaces.length,
+      used_seats: totalNowUsed,
+      seat_limit: account.seat_limit,
+      remaining_seats: Math.max(0, account.seat_limit - totalNowUsed)
+    });
   } catch (err) {
     return jsonResponse({ error: "Unable to save onboarding details." }, 500);
   }
@@ -639,7 +790,7 @@ async function handlePilotOnboard(request, env) {
     await logDeskEvent(env.DB, "pilot_started", cleanAgency, `21-Day Pilot activated for ${ws.target_company} (ref: ${cleanRef || "direct"})`);
 
     await sendResendEmail(env, {
-      to: "desk@preferredoutcomes.org",
+      to: env.OWNER_EMAIL || "desk@preferredoutcomes.org",
       subject: `21-Day Pilot Activated — ${cleanAgency}`,
       html: `<p><strong>Agency:</strong> ${escapeHtml(cleanAgency)} (${escapeHtml(cleanEmail)})<br><strong>Client Target:</strong> ${escapeHtml(ws.target_company)}<br><strong>Partner Ref:</strong> ${escapeHtml(cleanRef || "direct")}</p>`
     });
