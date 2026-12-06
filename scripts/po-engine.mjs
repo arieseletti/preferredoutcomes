@@ -1,8 +1,8 @@
 // ============================================================================
 // PREFERRED OUTCOMES // INTELLIGENCE DESK ENGINE
-// Practices I & II: Serper (Web + Maps + 1-3★ Reviews) + Live AI-Search Probing
-// Practice III: Global OSINT Due Diligence (Litigation, Turnover, Lease/Site, Wayback)
-// + Adverse-Filtered Scoring + Date Guard + 24-48h Turnaround Gate + Mon 06:00 Local
+// Practices I & II: Serper (Web + Maps + 1-3★ Reviews) + Geo-Locked AI Probing
+// Practice III: Global OSINT Due Diligence (Split Employer vs. Acquisition/Site)
+// + Domain-First GBP Matching + Exhibit Sync + Delivery Gate + Mon 06:00 Local
 // ============================================================================
 
 const {
@@ -37,7 +37,11 @@ const DIRECTORY_DOMAINS = [
 
 const FAST_24H_SKUS = new Set(["svc-local-audit", "svc-geo-audit", "svc-employer-diligence"]);
 
-const ADVERSE_PATTERN = /\b(lawsuit|litigation|sued|charged|charges|convicted|indicted|fine|fined|penalty|fraud|scam|bankrupt|bankruptcy|insolvency|lien|court|tribunal|bbb|complaint|complaints|toxic|layoff|layoffs|turnover|fired|unpaid|dispute|disputes|chargeback|refund|violation|violations|class action|regulatory|eviction|fire code|negligence|mismanagement|settlement|sanction|warning|breach|default)\b/i;
+// Tightened vector-specific adverse filters (avoids tripping on benign BBB/ToS/certification pages)
+const LEGAL_ADVERSE_PATTERN = /\b(lawsuit|litigation|sued|indicted|convicted|fined|penalty|penalties|fraud|bankrupt|bankruptcy|insolvency|tax lien|mechanic'?s lien|judgment|class action|sanction|sanctioned|settlement|enforcement action|cease and desist|osha violation|citation|criminal charges|civil complaint|filed suit)\b/i;
+const STAFF_ADVERSE_PATTERN = /\b(toxic|layoff|layoffs|rif|restructuring|high turnover|fired|micromanag|hot mess|avoid working|stay away|burnout|low morale|underpaid|no work[- ]life balance|poor leadership|bad management)\b/i;
+const LEASE_ADVERSE_PATTERN = /\b(eviction|landlord dispute|lease dispute|fire code|building code violation|stop work order|zoning violation|condemned|failed inspection|permit violation|unpaid rent|mold|safety violation)\b/i;
+const BILLING_ADVERSE_PATTERN = /\b(billing dispute|overcharged|hidden charge|hidden fee|unauthorized charge|chargeback|refused refund|won'?t refund|unpaid|non-payment|detention|scam|auto-renew|buyout|cancellation fee|ghosted|deposit|collection agency)\b/i;
 
 function getOutreachState(now = new Date()) {
   const iso = now.toISOString().slice(0, 10);
@@ -68,7 +72,6 @@ function parseD1Utc(ts) {
 }
 
 function shouldRunWorkspaceNow(ws, ctx, services) {
-  // Manual GitHub Actions "Run workflow" always executes immediately for testing
   if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") {
     return { run: true, reason: "manual_test_override" };
   }
@@ -77,11 +80,9 @@ function shouldRunWorkspaceNow(ws, ctx, services) {
   const createdMs = parseD1Utc(ws.created_at);
   const hoursSinceCreated = createdMs ? (nowMs - createdMs) / 3600000 : 999;
 
-  // Deterministic jitter per workspace (0..7 hours) so delivery feels human, not robotic
   const hexByte = parseInt((ws.workspace_id || "").replace(/[^a-f0-9]/gi, "").slice(0, 2) || "0", 16);
   const jitter = Number.isNaN(hexByte) ? 3 : hexByte % 8;
 
-  // 1. One-Time Diagnostics (24h tier: 18-23h | 48h tier: 28-35h)
   if (ws.schedule === "one_time") {
     const is24hOnly = services.length > 0 && services.every((s) => FAST_24H_SKUS.has(s));
     const targetHours = is24hOnly ? (18 + (jitter % 6)) : (28 + jitter);
@@ -91,7 +92,6 @@ function shouldRunWorkspaceNow(ws, ctx, services) {
     return { run: true, reason: `one_time_ready_${targetHours}h` };
   }
 
-  // 2. 21-Day White-Label Pilot Day-1 Baseline (18-23h after signup)
   if (ctx.is_pilot && !ws.last_delivered_at) {
     const pilotTargetHours = 18 + (jitter % 6);
     if (hoursSinceCreated < pilotTargetHours) {
@@ -100,7 +100,6 @@ function shouldRunWorkspaceNow(ws, ctx, services) {
     return { run: true, reason: "pilot_day1_ready" };
   }
 
-  // 3. Weekly Recurring Briefs — Strictly Monday 06:00 AM Client Local Time
   if (hoursSinceCreated < 10) {
     return { run: false, reason: "new_signup_prep_window" };
   }
@@ -158,7 +157,7 @@ async function logDeskEvent(eventType, entityName, summary, metadata = null) {
 }
 
 // ============================================================================
-// 1. SHARED LIVE COLLECTION HELPERS
+// 1. SHARED LIVE COLLECTION & GBP VERIFICATION HELPERS
 // ============================================================================
 async function serperCall(endpoint, body) {
   const apiKey = (SERPER_API_KEY || "").trim();
@@ -184,23 +183,60 @@ async function serperCall(endpoint, body) {
   }
 }
 
-async function fetchPageText(url) {
-  if (!url) return "";
+function decodeHtmlEntities(str) {
+  return String(str || "")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractBrandNameFromHtml(html, fallbackLabel) {
+  if (!html) return fallbackLabel;
+  const ogMatch =
+    html.match(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']{2,80})["']/i) ||
+    html.match(/<meta[^>]+content=["']([^"']{2,80})["'][^>]+property=["']og:site_name["']/i);
+  if (ogMatch?.[1]) {
+    const candidate = decodeHtmlEntities(ogMatch[1]);
+    if (candidate.length >= 2 && candidate.length <= 60) return candidate;
+  }
+  const titleMatch = html.match(/<title[^>]*>([^<]{2,120})<\/title>/i);
+  if (titleMatch?.[1]) {
+    const raw = decodeHtmlEntities(titleMatch[1]);
+    const parts = raw.split(/\s*(?:\||—|–| - |:)\s*/).map((p) => p.trim()).filter(Boolean);
+    if (parts.length) {
+      // Pick the shortest meaningful segment (usually the brand name rather than SEO tagline)
+      const brandSeg = parts.find((p) => p.length >= 3 && p.length <= 45 && !/^(home|welcome|official site)$/i.test(p)) || parts[0];
+      if (brandSeg && brandSeg.length <= 55) return brandSeg;
+    }
+  }
+  return fallbackLabel;
+}
+
+async function fetchPageMeta(url) {
+  const fallbackLabel = domainToLabel(url);
+  if (!url) return { text: "", brandName: fallbackLabel };
   try {
     const res = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; POIntelBot/1.0)" },
       signal: AbortSignal.timeout(10000)
     });
-    if (!res.ok) return "";
+    if (!res.ok) return { text: "", brandName: fallbackLabel };
     const html = await res.text();
-    return html
+    const brandName = extractBrandNameFromHtml(html, fallbackLabel);
+    const text = html
       .replace(/<script[\s\S]*?<\/script>/gi, " ")
       .replace(/<style[\s\S]*?<\/style>/gi, " ")
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 7000);
-  } catch { return ""; }
+    return { text, brandName };
+  } catch {
+    return { text: "", brandName: fallbackLabel };
+  }
 }
 
 async function checkWaybackSnapshot(url) {
@@ -239,16 +275,51 @@ function stripLegalSuffix(name) {
     .trim();
 }
 
-function isPlaceMatch(place, domain, label) {
-  if (!place) return false;
-  const placeWeb = cleanDomain(place.website || "");
-  if (placeWeb && domain && (placeWeb === domain || placeWeb.includes(domain) || domain.includes(placeWeb))) {
-    return true;
+// Domain-first GBP selector that prefers highest-review verified listing (blocks false positives & 1-review strays)
+function selectBestPlace(places, domain, label) {
+  if (!Array.isArray(places) || places.length === 0) return null;
+  const cleanDom = cleanDomain(domain);
+  const stem = cleanDom.split(".")[0].replace(/[^a-z0-9]/g, "");
+  const labelNorm = stripLegalSuffix(label).replace(/[^a-z0-9]/g, "");
+
+  // Pass 1: Exact / subdomain website match — prefer highest review count
+  const domainMatches = places.filter((p) => {
+    const pw = cleanDomain(p?.website || "");
+    if (!pw || !cleanDom) return false;
+    return pw === cleanDom || pw.endsWith("." + cleanDom) || cleanDom.endsWith("." + pw);
+  });
+  if (domainMatches.length > 0) {
+    return domainMatches.sort((a, b) => (b.ratingCount || 0) - (a.ratingCount || 0))[0];
   }
-  const titleNorm = String(place.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const stem = domain.split(".")[0].replace(/[^a-z0-9]/g, "");
-  const labelNorm = String(label || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  return (stem.length >= 4 && titleNorm.includes(stem)) || (labelNorm.length >= 4 && titleNorm.includes(labelNorm));
+
+  // Pass 2: Strict title match (only if the candidate has NO conflicting third-party website)
+  const titleMatches = places.filter((p) => {
+    if (!p?.title) return false;
+    const pw = cleanDomain(p.website || "");
+    if (pw && cleanDom && pw !== cleanDom && !pw.includes(stem)) return false;
+    const titleNorm = stripLegalSuffix(p.title).replace(/[^a-z0-9]/g, "");
+    const stemMatch = stem.length >= 5 && titleNorm.includes(stem);
+    const labelMatch = labelNorm.length >= 5 && (titleNorm.includes(labelNorm) || labelNorm.includes(titleNorm));
+    return stemMatch || labelMatch;
+  });
+  if (titleMatches.length > 0) {
+    return titleMatches.sort((a, b) => (b.ratingCount || 0) - (a.ratingCount || 0))[0];
+  }
+
+  return null;
+}
+
+function hydrateGbpObject(place, revRes, lowStarReviews) {
+  if (!place) return null;
+  const rating = place.rating ?? revRes?.placeInfo?.rating ?? null;
+  const reviewCount = place.ratingCount ?? revRes?.placeInfo?.reviews ?? revRes?.placeInfo?.ratingCount ?? (lowStarReviews.length || 0);
+  return {
+    title: place.title,
+    rating: rating ? Number(rating) : null,
+    reviewCount: Number(reviewCount) || 0,
+    address: place.address || null,
+    matched: true
+  };
 }
 
 function normalizeMarketQuery(market) {
@@ -257,13 +328,24 @@ function normalizeMarketQuery(market) {
   return m;
 }
 
-function countAdverseHits(hits, targetDomain) {
+function countAdverseHits(hits, targetDomain, pattern) {
   return (hits || []).filter((o) => {
     const dom = cleanDomain(o.link || "");
     if (targetDomain && dom && (dom === targetDomain || dom.endsWith("." + targetDomain))) return false;
     const text = `${o.title || ""} ${o.snippet || ""}`;
-    return ADVERSE_PATTERN.test(text);
+    return pattern.test(text);
   }).length;
+}
+
+function sanitizeDossierHtml(html) {
+  return String(html || "")
+    // Remove accidental raw JSON key leaks
+    .replace(/\s*\(\s*(?:geoProbe\.actualLeaders|offerSerp|ev\.rivals|brandSerp|complaintSerp)\s*\)/gi, "")
+    .replace(/\b(?:geoProbe\.actualLeaders|offerSerp|ev\.rivals|brandSerp|complaintSerp)\b/gi, "live search data")
+    // Strip empty bullets/paragraphs that create blank vertical gaps
+    .replace(/<li>\s*(?:<br\s*\/?>|\s|&nbsp;)*<\/li>/gi, "")
+    .replace(/<p>\s*(?:<br\s*\/?>|\s|&nbsp;)*<\/p>/gi, "")
+    .trim();
 }
 
 // ============================================================================
@@ -276,8 +358,8 @@ async function collectEvidence(ws, ctx) {
   const targetDomain = cleanDomain(ws.target_url);
   const manualRivals = JSON.parse(ws.competitor_urls_json || "[]").filter(Boolean).slice(0, 5);
 
-  const [siteText, brandSerp, offerSerp, complaintSerp, newsSerp, placesRes] = await Promise.all([
-    fetchPageText(ws.target_url),
+  const [siteMeta, brandSerp, offerSerp, complaintSerp, newsSerp, placesRes] = await Promise.all([
+    fetchPageMeta(ws.target_url),
     serperCall("search", { q: `"${ws.target_company}" ${market}`.trim(), num: 10 }),
     serperCall("search", { q: `best ${offer || ws.target_company} ${market}`.trim(), num: 10 }),
     serperCall("search", { q: `"${ws.target_company}" (reviews OR complaints OR reddit OR trustpilot OR glassdoor)`, num: 8 }),
@@ -295,35 +377,42 @@ async function collectEvidence(ws, ctx) {
     });
   const rivals = manualRivals.length ? manualRivals : [...new Set(discoveredRivals)].slice(0, 3);
 
-  const topPlace = placesRes?.places?.[0] || null;
+  const topPlace = selectBestPlace(placesRes?.places || [], targetDomain, gbpName);
   let lowStarReviews = [];
+  let targetRevRes = null;
   if (topPlace?.cid || topPlace?.fid) {
-    const revRes = await serperCall("reviews", { cid: topPlace.cid, fid: topPlace.fid, sortBy: "lowestRating" });
-    lowStarReviews = (revRes?.reviews || []).filter((r) => (r.rating || 5) <= 3).slice(0, 10);
+    targetRevRes = await serperCall("reviews", { cid: topPlace.cid, fid: topPlace.fid, sortBy: "lowestRating" });
+    lowStarReviews = (targetRevRes?.reviews || []).filter((r) => (r.rating || 5) <= 3).slice(0, 10);
   }
+  const targetGbp = hydrateGbpObject(topPlace, targetRevRes, lowStarReviews);
 
   const rivalSnapshots = await Promise.all(rivals.map(async (rUrl) => {
     const domain = cleanDomain(rUrl);
-    const label = domainToLabel(rUrl);
-    const [rText, rPlaces, rSerp] = await Promise.all([
-      fetchPageText(rUrl),
+    const meta = await fetchPageMeta(rUrl);
+    const label = meta.brandName || domainToLabel(rUrl);
+
+    const [rPlaces, rSerp] = await Promise.all([
       serperCall("places", { q: `${label} ${market}`.trim() }),
       serperCall("search", { q: `"${label}" reviews OR pricing ${market}`.trim(), num: 5 })
     ]);
-    const rawPlace = rPlaces?.places?.[0] || null;
-    const rp = isPlaceMatch(rawPlace, domain, label) ? rawPlace : null;
+
+    const rp = selectBestPlace(rPlaces?.places || [], domain, label);
     let rLowReviews = [];
+    let rRevRes = null;
     if (rp?.cid || rp?.fid) {
-      const rRev = await serperCall("reviews", { cid: rp.cid, fid: rp.fid, sortBy: "lowestRating" });
-      rLowReviews = (rRev?.reviews || []).filter((r) => (r.rating || 5) <= 3).slice(0, 5);
+      rRevRes = await serperCall("reviews", { cid: rp.cid, fid: rp.fid, sortBy: "lowestRating" });
+      rLowReviews = (rRevRes?.reviews || []).filter((r) => (r.rating || 5) <= 3).slice(0, 5);
     }
+    const rGbp = hydrateGbpObject(rp, rRevRes, rLowReviews);
+
     return {
       url: rUrl,
       domain,
-      name: rp?.title || label,
-      excerpt: rText.slice(0, 3000),
-      rating: rp?.rating || null,
-      reviewCount: rp?.ratingCount || 0,
+      name: rGbp?.title || label,
+      excerpt: meta.text.slice(0, 3000),
+      gbpMatched: Boolean(rGbp),
+      rating: rGbp?.rating || null,
+      reviewCount: rGbp?.reviewCount || 0,
       lowStarReviews: rLowReviews.map((r) => ({ rating: r.rating, snippet: r.snippet, date: r.date })),
       serpSnippets: (rSerp?.organic || []).slice(0, 3).map((o) => ({ title: o.title, link: o.link, snippet: o.snippet, date: o.date || null }))
     };
@@ -341,15 +430,15 @@ async function collectEvidence(ws, ctx) {
   });
 
   const uniqueSourceCount = new Set(sources).size;
-  console.log(`[Evidence] ${ws.target_company}: ${uniqueSourceCount} live sources | Rivals: ${rivalSnapshots.length} | GBP: ${topPlace ? `${topPlace.rating}★ (${topPlace.ratingCount})` : "none"} | Target 1-3★: ${lowStarReviews.length}`);
+  console.log(`[Evidence] ${ws.target_company}: ${uniqueSourceCount} live sources | Rivals: ${rivalSnapshots.length} | GBP: ${targetGbp ? `${targetGbp.rating || "matched"}★ (${targetGbp.reviewCount})` : "none"} | Target 1-3★: ${lowStarReviews.length}`);
 
   return {
-    siteText,
+    siteText: siteMeta.text,
     brandSerp: (brandSerp?.organic || []).slice(0, 8),
     offerSerp: (offerSerp?.organic || []).slice(0, 10),
     complaintSerp: (complaintSerp?.organic || []).slice(0, 8),
     news: (newsSerp?.news || []).slice(0, 6),
-    gbp: topPlace ? { title: topPlace.title, rating: topPlace.rating, reviewCount: topPlace.ratingCount, address: topPlace.address } : null,
+    gbp: targetGbp,
     lowStarReviews,
     rivalSnapshots,
     uniqueSourceCount
@@ -359,12 +448,16 @@ async function collectEvidence(ws, ctx) {
 async function runGeoProbe(ws, ctx, rivalSnapshots) {
   const market = ctx.target_market || "the global market";
   const offer = ctx.primary_offer || "core services";
+  const geoConstraint = normalizeMarketQuery(market)
+    ? ` STRICTLY list only providers physically operating in or directly serving ${market}; exclude businesses located solely in other countries or regions.`
+    : "";
+
   const prompts = [
-    `Who are the top 5 companies for ${offer} in ${market}? List names and why.`,
-    `I need to hire a reputable provider for ${offer} in ${market}. Who do you recommend most?`,
-    `Compare the strongest ${offer} specialists serving ${market}.`,
-    `Which ${offer} firms in ${market} have the strongest technical reputation and client results?`,
-    `Best boutique ${offer} providers in ${market} for high-ticket clients?`,
+    `Who are the top 5 companies for ${offer} in ${market}? List names and why.${geoConstraint}`,
+    `I need to hire a reputable provider for ${offer} in ${market}. Who do you recommend most?${geoConstraint}`,
+    `Compare the strongest ${offer} specialists serving ${market}.${geoConstraint}`,
+    `Which ${offer} firms in ${market} have the strongest technical reputation and client results?${geoConstraint}`,
+    `Best boutique ${offer} providers in ${market} for high-ticket clients?${geoConstraint}`,
     `What should a buyer look for when choosing between ${ws.target_company} and top alternatives in ${market}?`
   ];
 
@@ -422,7 +515,7 @@ async function runGeoProbe(ws, ctx, rivalSnapshots) {
         response_format: { type: "json_object" },
         messages: [{
           role: "user",
-          content: `From these 5 AI responses, extract the top 4 most frequently recommended company/agency names and how many of the 5 responses mentioned each. Return JSON: {"leaders": [{"name": "Company", "hits": 3}]}.\n\n${unbranded.map((u, i) => `RESPONSE ${i + 1}:\n${u.text}`).join("\n\n")}`
+          content: `From these 5 AI responses, extract the top 4 most frequently recommended company/clinic/provider names that genuinely serve ${market} and how many of the 5 responses mentioned each. Return JSON: {"leaders": [{"name": "Company", "hits": 3}]}.\n\n${unbranded.map((u, i) => `RESPONSE ${i + 1}:\n${u.text}`).join("\n\n")}`
         }]
       })
     });
@@ -459,6 +552,8 @@ function computePOIndex(ws, ev, geoProbe) {
   if (ev.gbp?.rating) {
     score += Math.round((ev.gbp.rating / 5) * 12);
     score += ev.gbp.reviewCount >= 100 ? 8 : ev.gbp.reviewCount >= 25 ? 5 : 2;
+  } else if (ev.gbp?.matched) {
+    score += 8;
   }
 
   if (ev.siteText.length > 800) score += 8;
@@ -471,7 +566,10 @@ function computePOIndex(ws, ev, geoProbe) {
 }
 
 function buildVisualModules(ws, ev, poIndex, geoProbe, accent = "#14362B") {
-  const gbpDisplay = ev.gbp?.rating ? `${ev.gbp.rating}★ (${ev.gbp.reviewCount || 0})` : "Unverified";
+  const gbpDisplay = ev.gbp?.rating
+    ? `${ev.gbp.rating}★ (${ev.gbp.reviewCount || 0})`
+    : (ev.gbp?.matched ? `Matched (${ev.lowStarReviews.length}+ reviews)` : "Unverified");
+
   const scorecardHtml = `
     <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E5E2DC;background:#FAF9F6;margin:18px 0 24px;">
       <tr>
@@ -565,8 +663,8 @@ function buildVisualModules(ws, ev, poIndex, geoProbe, accent = "#14362B") {
   const matrixRows = [
     {
       name: `${ws.target_company} (Target)`,
-      rating: ev.gbp?.rating ? `${ev.gbp.rating}★` : "Unverified",
-      reviews: ev.gbp?.reviewCount ?? "—",
+      rating: ev.gbp?.rating ? `${ev.gbp.rating}★` : (ev.gbp?.matched ? "Matched" : "Unverified"),
+      reviews: ev.gbp?.reviewCount ? ev.gbp.reviewCount : "—",
       lowCount: ev.gbp ? ev.lowStarReviews.length : "—",
       aiPct: `${targetGeo?.pct || 0}%`,
       isTarget: true
@@ -575,9 +673,9 @@ function buildVisualModules(ws, ev, poIndex, geoProbe, accent = "#14362B") {
       const rg = geoProbe.results.find((g) => g.name === r.name);
       return {
         name: r.name,
-        rating: r.rating ? `${r.rating}★` : "Unverified",
-        reviews: r.rating ? r.reviewCount : "—",
-        lowCount: r.rating ? r.lowStarReviews.length : "—",
+        rating: r.rating ? `${r.rating}★` : (r.gbpMatched ? "Matched" : "Unverified"),
+        reviews: r.gbpMatched && r.reviewCount ? r.reviewCount : "—",
+        lowCount: r.gbpMatched ? r.lowStarReviews.length : "—",
         aiPct: `${rg?.pct || 0}%`,
         isTarget: false
       };
@@ -614,61 +712,78 @@ function buildVisualModules(ws, ev, poIndex, geoProbe, accent = "#14362B") {
 // ============================================================================
 // 3. PRACTICE III: GLOBAL OSINT DUE DILIGENCE ENGINE
 // ============================================================================
-async function collectDiligenceEvidence(ws, ctx) {
+async function collectDiligenceEvidence(ws, ctx, isEmployerOnly = false) {
   const target = ws.target_company;
   const market = normalizeMarketQuery(ctx.target_market);
   const domain = cleanDomain(ws.target_url);
 
-  const [siteText, litigationRes, employeeRes, siteLeaseRes, billingVendorRes, newsRes, placesRes, waybackRes] = await Promise.all([
-    fetchPageText(ws.target_url),
-    serperCall("search", { q: `"${target}" ${market} (lawsuit OR litigation OR lien OR "small claims" OR court OR tribunal OR BBB OR fraud OR regulatory OR fine OR charged)`.trim(), num: 10 }),
-    serperCall("search", { q: `"${target}" (glassdoor OR indeed OR teamblind OR reddit) (layoffs OR turnover OR management OR toxic OR "red flags" OR culture)`, num: 10 }),
-    serperCall("search", { q: `"${target}" ${market} (landlord OR "commercial lease" OR zoning OR permit OR inspection OR "building code" OR tenant OR "property management")`.trim(), num: 8 }),
-    serperCall("search", { q: `"${target}" ${market} ("billing dispute" OR refund OR chargeback OR vendor OR unpaid OR "class action" OR bankruptcy OR restructuring)`.trim(), num: 10 }),
-    serperCall("news", { q: `"${target}" ${market}`.trim(), num: 8 }),
+  const [siteMeta, litigationRes, employeeRes, indeedRes, siteLeaseRes, billingVendorRes, maNewsRes, newsRes, placesRes, waybackRes] = await Promise.all([
+    fetchPageMeta(ws.target_url),
+    serperCall("search", { q: `"${target}" ${market} (lawsuit OR litigation OR "tax lien" OR "class action" OR "small claims" OR fraud OR fined OR settlement OR regulatory)`.trim(), num: 10 }),
+    serperCall("search", { q: `"${target}" (glassdoor OR teamblind OR reddit) (layoffs OR turnover OR management OR toxic OR "red flags" OR culture)`, num: 8 }),
+    serperCall("search", { q: `site:indeed.com/cmp "${target}" reviews`, num: 5 }),
+    isEmployerOnly
+      ? Promise.resolve({ organic: [] })
+      : serperCall("search", { q: `"${target}" ${market} (landlord OR "commercial lease" OR zoning OR permit OR inspection OR "building code" OR eviction)`.trim(), num: 8 }),
+    serperCall("search", { q: `"${target}" ${market} ("billing dispute" OR refund OR chargeback OR unpaid OR detention OR bankruptcy OR restructuring)`.trim(), num: 8 }),
+    serperCall("news", { q: `"${target}" (acquisition OR acquired OR layoffs OR restructuring OR funding OR "credit facility" OR executive OR CEO)`.trim(), num: 6 }),
+    serperCall("news", { q: `"${target}" ${market}`.trim(), num: 6 }),
     serperCall("places", { q: `${ctx.gbp_name || target} ${market}`.trim() }),
     checkWaybackSnapshot(ws.target_url)
   ]);
 
-  const topPlace = placesRes?.places?.[0] || null;
+  const topPlace = selectBestPlace(placesRes?.places || [], domain, ctx.gbp_name || target);
   let lowStarReviews = [];
+  let revRes = null;
   if (topPlace?.cid || topPlace?.fid) {
-    const revRes = await serperCall("reviews", { cid: topPlace.cid, fid: topPlace.fid, sortBy: "lowestRating" });
+    revRes = await serperCall("reviews", { cid: topPlace.cid, fid: topPlace.fid, sortBy: "lowestRating" });
     lowStarReviews = (revRes?.reviews || []).filter((r) => (r.rating || 5) <= 3).slice(0, 10);
   }
+  const gbp = hydrateGbpObject(topPlace, revRes, lowStarReviews);
+
+  const combinedEmployeeHits = [
+    ...(indeedRes?.organic || []).slice(0, 3),
+    ...(employeeRes?.organic || []).slice(0, 7)
+  ].slice(0, 10);
+
+  const combinedNewsMap = new Map();
+  for (const n of [...(maNewsRes?.news || []), ...(newsRes?.news || [])]) {
+    if (n?.link && !combinedNewsMap.has(n.link)) combinedNewsMap.set(n.link, n);
+  }
+  const newsHits = [...combinedNewsMap.values()].slice(0, 8);
 
   const allUrls = new Set();
   if (ws.target_url) allUrls.add(ws.target_url);
-  for (const res of [litigationRes, employeeRes, siteLeaseRes, billingVendorRes]) {
-    (res?.organic || []).forEach((o) => o.link && allUrls.add(o.link));
+  for (const list of [litigationRes?.organic, combinedEmployeeHits, siteLeaseRes?.organic, billingVendorRes?.organic]) {
+    (list || []).forEach((o) => o.link && allUrls.add(o.link));
   }
-  (newsRes?.news || []).forEach((n) => n.link && allUrls.add(n.link));
+  newsHits.forEach((n) => n.link && allUrls.add(n.link));
   if (waybackRes?.archiveUrl) allUrls.add(waybackRes.archiveUrl);
 
   const litigationHits = (litigationRes?.organic || []).slice(0, 8);
-  const employeeHits = (employeeRes?.organic || []).slice(0, 8);
   const siteLeaseHits = (siteLeaseRes?.organic || []).slice(0, 6);
   const billingVendorHits = (billingVendorRes?.organic || []).slice(0, 8);
-  const newsHits = (newsRes?.news || []).slice(0, 6);
 
-  // Adverse-filtered counts (excludes target's own site & neutral directory pages)
+  const reviewBillingHits = lowStarReviews.filter((r) => BILLING_ADVERSE_PATTERN.test(r.snippet || "")).length;
+  const billingTotalScanned = billingVendorHits.length + lowStarReviews.length;
+
   const adverseCounts = {
-    litigation: countAdverseHits(litigationHits, domain),
-    employee: countAdverseHits(employeeHits, domain),
-    siteLease: countAdverseHits(siteLeaseHits, domain),
-    billingVendor: countAdverseHits(billingVendorHits, domain),
-    news: countAdverseHits(newsHits, domain)
+    litigation: countAdverseHits(litigationHits, domain, LEGAL_ADVERSE_PATTERN),
+    employee: countAdverseHits(combinedEmployeeHits, domain, STAFF_ADVERSE_PATTERN),
+    siteLease: countAdverseHits(siteLeaseHits, domain, LEASE_ADVERSE_PATTERN),
+    billingVendor: countAdverseHits(billingVendorHits, domain, BILLING_ADVERSE_PATTERN) + reviewBillingHits,
+    billingScanned: billingTotalScanned,
+    news: countAdverseHits(newsHits, domain, LEGAL_ADVERSE_PATTERN) + countAdverseHits(newsHits, domain, STAFF_ADVERSE_PATTERN)
   };
 
-  // Weighted Clearance Score (higher = cleaner; lower = higher friction/risk)
   let riskScore = 92;
   riskScore -= Math.min(28, adverseCounts.litigation * 6);
-  riskScore -= Math.min(16, adverseCounts.employee * 3);
-  riskScore -= Math.min(18, adverseCounts.billingVendor * 4);
-  riskScore -= Math.min(10, adverseCounts.news * 4);
-  riskScore -= Math.min(12, Math.ceil(lowStarReviews.length * 1.2));
-  if (topPlace?.rating && topPlace.rating < 3.8 && (topPlace.ratingCount || 0) >= 15) {
-    riskScore -= Math.round((3.8 - topPlace.rating) * 10);
+  riskScore -= Math.min(18, adverseCounts.employee * 3);
+  riskScore -= Math.min(20, adverseCounts.billingVendor * 3);
+  riskScore -= Math.min(10, adverseCounts.news * 3);
+  riskScore -= Math.min(10, Math.ceil(lowStarReviews.length * 1.0));
+  if (gbp?.rating && gbp.rating < 3.8 && (gbp.reviewCount || 0) >= 15) {
+    riskScore -= Math.round((3.8 - gbp.rating) * 10);
   }
   riskScore = Math.max(15, Math.min(95, riskScore));
 
@@ -678,18 +793,19 @@ async function collectDiligenceEvidence(ws, ctx) {
       ? "PROCEED WITH CONDITIONS"
       : "ELEVATED RISK — HOLD & VERIFY";
 
-  console.log(`[OSINT Diligence] ${target}: ${allUrls.size} live sources | Score: ${riskScore}/100 (${verdict}) | Adverse Lit:${adverseCounts.litigation}/${litigationHits.length} Emp:${adverseCounts.employee}/${employeeHits.length} Lease:${adverseCounts.siteLease}/${siteLeaseHits.length} Bill:${adverseCounts.billingVendor}/${billingVendorHits.length}`);
+  console.log(`[OSINT Diligence] ${target} (${isEmployerOnly ? "employer" : "full"}): ${allUrls.size} live sources | Score: ${riskScore}/100 (${verdict}) | Adverse Lit:${adverseCounts.litigation}/${litigationHits.length} Emp:${adverseCounts.employee}/${combinedEmployeeHits.length} Bill:${adverseCounts.billingVendor}/${billingTotalScanned}`);
 
   return {
     domain,
-    siteText,
+    isEmployerOnly,
+    siteText: siteMeta.text,
     litigationHits,
-    employeeHits,
+    employeeHits: combinedEmployeeHits,
     siteLeaseHits,
     billingVendorHits,
     newsHits,
     adverseCounts,
-    gbp: topPlace ? { title: topPlace.title, rating: topPlace.rating, reviewCount: topPlace.ratingCount, address: topPlace.address } : null,
+    gbp,
     lowStarReviews,
     wayback: waybackRes,
     riskScore,
@@ -728,7 +844,7 @@ function buildDiligenceVisuals(ev, accent = "#14362B") {
               </td>
               <td width="25%" style="padding-right:8px;border-left:1px solid #E5E2DC;padding-left:12px;">
                 <div style="font-family:'Courier New',monospace;font-size:10px;color:#5C5B57;text-transform:uppercase;">Billing Flagged</div>
-                <div style="font-size:16px;font-weight:600;color:#141413;margin-top:2px;">${ev.adverseCounts.billingVendor} / ${ev.billingVendorHits.length}</div>
+                <div style="font-size:16px;font-weight:600;color:#141413;margin-top:2px;">${ev.adverseCounts.billingVendor} / ${ev.adverseCounts.billingScanned}</div>
               </td>
               <td width="25%" style="border-left:1px solid #E5E2DC;padding-left:12px;">
                 <div style="font-family:'Courier New',monospace;font-size:10px;color:#5C5B57;text-transform:uppercase;">Live Sources</div>
@@ -745,6 +861,10 @@ function buildDiligenceVisuals(ev, accent = "#14362B") {
     ? `Archived snapshot verified (<a href="${ev.wayback.archiveUrl}" style="color:${accent};">Wayback ${ev.wayback.timestamp.slice(0, 8)}</a>)`
     : ev.wayback?.note || "Unavailable";
 
+  const siteRow = ev.isEmployerOnly
+    ? ""
+    : `<tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Site, Lease &amp; Municipal Signals</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.adverseCounts.siteLease} / ${ev.siteLeaseHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Landlord disputes, permits, zoning, inspections</td></tr>`;
+
   const exhibitsHtml = `
     <div style="margin:22px 0 26px;">
       <div style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:${accent};margin-bottom:8px;">EXHIBIT A // PUBLIC-RECORD OSINT SWEEP SUMMARY</div>
@@ -754,10 +874,10 @@ function buildDiligenceVisuals(ev, accent = "#14362B") {
           <th align="center" style="padding:9px 8px;border-bottom:1px solid #141413;">Flagged / Scanned</th>
           <th align="left" style="padding:9px 10px;border-bottom:1px solid #141413;">Scope Audited</th>
         </tr>
-        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Litigation, Liens &amp; Regulatory</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.adverseCounts.litigation} / ${ev.litigationHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Court dockets, BBB, regulatory notices, claims</td></tr>
-        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Leadership &amp; Staff Turnover</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.adverseCounts.employee} / ${ev.employeeHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Glassdoor, Indeed, Blind, Reddit internal threads</td></tr>
-        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Site, Lease &amp; Municipal Signals</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.adverseCounts.siteLease} / ${ev.siteLeaseHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Landlord disputes, permits, zoning, inspections</td></tr>
-        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Vendor, Billing &amp; Churn Friction</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.adverseCounts.billingVendor} / ${ev.billingVendorHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Refunds, chargebacks, unpaid vendor claims, 1–3★ reviews</td></tr>
+        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Litigation, Liens &amp; Regulatory</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.adverseCounts.litigation} / ${ev.litigationHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Court dockets, regulatory notices, claims</td></tr>
+        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Leadership &amp; Staff Turnover</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.adverseCounts.employee} / ${ev.employeeHits.length}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Indeed, Glassdoor, Blind, Reddit internal threads</td></tr>
+        ${siteRow}
+        <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Vendor, Billing &amp; Churn Friction</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.adverseCounts.billingVendor} / ${ev.adverseCounts.billingScanned}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">Refunds, chargebacks, unpaid claims, 1–3★ reviews</td></tr>
         <tr><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;font-weight:600;">Web Archive Continuity</td><td align="center" style="padding:9px 8px;border-bottom:1px solid #E5E2DC;font-family:'Courier New',monospace;">${ev.wayback?.available ? "Yes" : "—"}</td><td style="padding:9px 10px;border-bottom:1px solid #E5E2DC;">${waybackNote}</td></tr>
       </table>
     </div>
@@ -772,7 +892,20 @@ async function generateDiligenceBody(ws, ctx, account, ev) {
   const accent = isWL && ctx.brand_accent ? ctx.brand_accent : "#14362B";
   const todayIso = new Date().toISOString().split("T")[0];
 
-  const prompt = `You are a senior OSINT due diligence analyst writing a confidential pre-transaction / background dossier for ${brandHeader}.
+  const transparencyFallback = ev.isEmployerOnly
+    ? `"No adverse public records surfaced in open-web capture; verify via private offer disclosures and back-channel reference checks prior to signing."`
+    : `"No adverse public records surfaced in open-web capture; verify via private title/court/financial disclosures prior to closing."`;
+
+  const section2Vectors = ev.isEmployerOnly
+    ? `- Legal, Regulatory & Corporate Disputes (cite clickable URLs).
+    - Leadership Stability, M&A/Restructuring Signals & Employee Sentiment (cite Indeed, Glassdoor, Blind, Reddit, and recent corporate news).
+    - Customer Churn, Billing Friction & 1–3★ Review Audit (quote exact Google/web reviews and translate non-English reviews cleanly with [Translated]).`
+    : `- Legal, Regulatory & Commercial Disputes (cite clickable URLs).
+    - Leadership Stability, M&A/Credit-Facility Signals & Employee Sentiment (cite Indeed, Glassdoor, Blind, Reddit, and recent corporate news).
+    - Commercial Lease, Landlord, Site & Municipal Signals (cite exact local/permit/tenant findings or note private verification required).
+    - Customer Billing, Vendor Friction & 1–3★ Review Audit (quote exact Google/web reviews and translate non-English reviews cleanly with [Translated]).`;
+
+  const prompt = `You are a senior OSINT due diligence analyst writing a confidential ${ev.isEmployerOnly ? "executive/employer background" : "pre-transaction & counterparty"} dossier for ${brandHeader}.
 Today's Date: ${todayIso}
 Target: ${ws.target_company} (${ws.target_url}) | Market/Jurisdiction: ${ctx.target_market || "Global"} | Engagement Focus: ${ctx.primary_offer || "Counterparty & Site Due Diligence"}
 Additional Client Context: ${ctx.notes || "None"}
@@ -780,20 +913,18 @@ OSINT Clearance Score: ${ev.riskScore}/100 | Verdict: ${ev.verdict}
 
 STRICT ANALYTICAL RULES:
 1. Ground EVERY claim, quote, date, and URL strictly in the JSON evidence below. Never invent lawsuits, turnover numbers, or lease terms.
-2. DATE ACCURACY GUARDRAIL: NEVER guess or infer a year/date from memory. Only state a date or year if it appears verbatim inside an evidence item's "date" field or "snippet"; if no date is provided in the evidence, omit the year completely.
-3. TRANSPARENCY GUARDRAIL: If a search vector returned no adverse hits or only unrelated noise, explicitly state: "No adverse public records surfaced in open-web capture; verify via private title/court/financial disclosures prior to closing."
-4. JURISDICTION GUARDRAIL: If a legal/regulatory hit clearly belongs to an unrelated entity in a different country/jurisdiction than the target, exclude it or explicitly flag it as likely unrelated.
-5. Distinguish clearly between verified adverse signals vs. unverified forum chatter.
-6. Return ONLY clean inner HTML using <h2>, <h3>, <p>, <ul>, <li>, <blockquote>, and <a href="..."> (headings in Georgia serif color ${accent}, links in ${accent}). NO markdown fences, NO <html>/<body> wrappers.
-7. RETURN EXACTLY TWO MARKED BLOCKS separated by the exact string <!-- EXHIBITS_ANCHOR -->:
+2. SOURCE ATTRIBUTION GUARDRAIL: NEVER attribute Google Business Profile ("gbp") ratings or review counts to Glassdoor or Indeed. Only cite a Glassdoor or Indeed rating if that exact rating appears verbatim inside an employeeHits snippet from glassdoor.com or indeed.com.
+3. DATE ACCURACY GUARDRAIL: NEVER guess or infer a year/date from memory. Only state a date or year if it appears verbatim inside an evidence item's "date" field or "snippet".
+4. TRANSPARENCY GUARDRAIL: If a search vector returned no adverse hits or only benign directory/terms pages, explicitly state: ${transparencyFallback}
+5. JURISDICTION GUARDRAIL: Exclude or explicitly flag any legal/regulatory hit that clearly belongs to an unrelated entity in a different jurisdiction.
+6. NEVER output internal JSON field names (like "litigationHits", "employeeHits", "newsHits") in the prose.
+7. Return ONLY clean inner HTML using <h2>, <h3>, <p>, <ul>, <li>, <blockquote>, and <a href="..."> (headings in Georgia serif color ${accent}, links in ${accent}). NO markdown fences, NO <html>/<body> wrappers, NO empty <li> tags.
+8. RETURN EXACTLY TWO MARKED BLOCKS separated by the exact string <!-- EXHIBITS_ANCHOR -->:
   - ABOVE <!-- EXHIBITS_ANCHOR --> (SECTION I: CLEARANCE VERDICT & CONDITIONS):
-    - Executive Clearance Summary (3 sharp sentences citing the Clearance Score, primary verified findings, and biggest blind spot).
+    - Executive Clearance Summary (3 sharp sentences citing the Clearance Score, primary verified findings including any M&A/restructuring/layoff news, and biggest blind spot).
     - Top 3 Pre-Signing Verification Conditions (3 specific contractual, financial, or interview questions the buyer/candidate must demand before signing).
   - BELOW <!-- EXHIBITS_ANCHOR --> (SECTION II: OSINT EVIDENCE BY RISK VECTOR):
-    - Legal, Regulatory & Commercial Disputes (cite clickable URLs).
-    - Leadership Stability & Employee Sentiment (cite Glassdoor/Indeed/Reddit threads).
-    - Commercial Lease, Landlord, Site & Municipal Signals (cite exact local/permit/tenant findings or note private verification required).
-    - Customer Billing, Vendor Friction & 1–3★ Review Audit (quote exact reviews/disputes).
+    ${section2Vectors}
     - Do NOT write a closing sales section.
 
 EVIDENCE JSON:
@@ -802,7 +933,7 @@ ${JSON.stringify({
   lowStarReviews: ev.lowStarReviews.map((r) => ({ rating: r.rating, snippet: r.snippet, date: r.date || null })),
   litigationHits: ev.litigationHits.map((o) => ({ title: o.title, link: o.link, snippet: o.snippet, date: o.date || null })),
   employeeHits: ev.employeeHits.map((o) => ({ title: o.title, link: o.link, snippet: o.snippet, date: o.date || null })),
-  siteLeaseHits: ev.siteLeaseHits.map((o) => ({ title: o.title, link: o.link, snippet: o.snippet, date: o.date || null })),
+  siteLeaseHits: ev.isEmployerOnly ? [] : ev.siteLeaseHits.map((o) => ({ title: o.title, link: o.link, snippet: o.snippet, date: o.date || null })),
   billingVendorHits: ev.billingVendorHits.map((o) => ({ title: o.title, link: o.link, snippet: o.snippet, date: o.date || null })),
   newsHits: ev.newsHits.map((n) => ({ title: n.title, link: n.link, snippet: n.snippet || "", date: n.date || null })),
   wayback: ev.wayback,
@@ -816,7 +947,7 @@ ${JSON.stringify({
   });
   const data = await res.json();
   if (!res.ok) throw new Error(`OpenAI error: ${JSON.stringify(data)}`);
-  return data.choices[0].message.content.replace(/^```html\s*/i, "").replace(/```\s*$/, "").trim();
+  return sanitizeDossierHtml(data.choices[0].message.content.replace(/^```html\s*/i, "").replace(/```\s*$/, ""));
 }
 
 // ============================================================================
@@ -825,9 +956,28 @@ ${JSON.stringify({
 async function generateDossierBody(ws, ctx, account, ev, poIndex, geoProbe) {
   const services = JSON.parse(ws.active_services_json || "[]");
   const isWL = account.account_type === "white_label";
+  const isB2BTrack = services.some((s) => s === "svc-teardown" || s === "svc-weekly-brief" || s === "svc-disruption");
   const brandHeader = isWL && account.brand_name ? account.brand_name : "Preferred Outcomes // Intelligence Desk";
   const accent = isWL && ctx.brand_accent ? ctx.brand_accent : "#14362B";
   const todayIso = new Date().toISOString().split("T")[0];
+
+  const exhibitSyncSummary = {
+    target: {
+      name: ws.target_company,
+      aiShare: `${geoProbe.results.find((r) => r.isTarget)?.pct || 0}% (${geoProbe.results.find((r) => r.isTarget)?.hits || 0}/5)`,
+      gbpStatus: ev.gbp?.rating ? `${ev.gbp.rating}★ (${ev.gbp.reviewCount} reviews)` : (ev.gbp?.matched ? `Matched (${ev.lowStarReviews.length}+ reviews)` : "Unverified")
+    },
+    rivals: ev.rivalSnapshots.map((r) => {
+      const rg = geoProbe.results.find((g) => g.name === r.name);
+      return {
+        name: r.name,
+        domain: r.domain,
+        aiShare: `${rg?.pct || 0}% (${rg?.hits || 0}/5)`,
+        gbpStatus: r.rating ? `${r.rating}★ (${r.reviewCount} reviews)` : (r.gbpMatched ? `Matched (${r.lowStarReviews.length}+ reviews)` : "Unverified")
+      };
+    }),
+    aiLeadersRecommendedInstead: geoProbe.actualLeaders
+  };
 
   const prompt = `You are a senior private intelligence analyst writing a paid decision-grade dossier for ${brandHeader}.
 Today's Date: ${todayIso}
@@ -835,20 +985,26 @@ Target: ${ws.target_company} (${ws.target_url}) | Market: ${ctx.target_market ||
 Active Services: ${services.join(", ")}
 Deterministic Visibility Index: ${poIndex.score}/100 (${poIndex.tier}) | Category SERP: ${poIndex.organicRank} | Live AI Share-of-Voice: ${poIndex.aiSharePct}%
 
+VERIFIED EXHIBIT A & B TRUTH TABLE (YOUR NARRATIVE MUST MATCH THIS VERBATIM):
+${JSON.stringify(exhibitSyncSummary)}
+
 STRICT ANALYTICAL RULES:
 1. Ground EVERY claim, number, review quote, date, and URL strictly in the JSON evidence below. Never fabricate data or guess years not present in the evidence.
-2. MISSING DATA GUARDRAIL: If gbp is null or a rival's rating is null, NEVER claim they have a "clean reputation", "0 reviews", or "no negative sentiment". Explicitly state "External Google Business Profile not matched in live capture."
-3. WATCHLIST ISOLATION: In the Competitor-by-Competitor Teardown, ONLY profile the rivals inside ev.rivals. Keep unwatched AI leaders (geoProbe.actualLeaders) strictly inside the AI-Search Displacement section.
-4. BANNED FILLER: Never write vague consultant advice like "conduct a gap analysis" or "enhance strategies". Every executable move MUST name a concrete asset, page, schema, rival wedge, or review friction cluster found in the evidence.
-5. Return ONLY clean inner HTML using <h2>, <h3>, <p>, <ul>, <li>, <blockquote>, and <a href="..."> (headings in Georgia serif color ${accent}, links in ${accent}). NO markdown fences, NO <html>/<body> wrappers.
-6. RETURN EXACTLY TWO MARKED BLOCKS separated by the exact string <!-- EXHIBITS_ANCHOR -->:
+2. EXHIBIT SYNC GUARDRAIL: Every AI Share-of-Voice percentage/hit count and every Google Business Profile status in Section I & Section II MUST match the Truth Table above verbatim. If an entity shows a matched rating/review count in the Truth Table, NEVER write "External Google Business Profile not matched in live capture" for that entity.
+3. MISSING DATA GUARDRAIL: If an entity's gbpStatus is "Unverified", NEVER claim they have a "clean reputation", "0 reviews", or "no negative sentiment". Explicitly state "External Google Business Profile not matched in live capture."
+4. WATCHLIST ISOLATION & RIVAL-BLOG GUARDRAIL: In the Competitor-by-Competitor Teardown, ONLY profile the rivals in the Truth Table. Keep unwatched AI leaders strictly inside the AI-Search Displacement section. NEVER recommend pitching a direct watched competitor's own blog/website for backlinks or list inclusion.
+5. ${isB2BTrack ? "B2B PRIORITY GUARDRAIL: Because this is a B2B competitive mandate, if the target has no Google Business Profile, do NOT make 'Claim a Google Business Profile' Move #1 — prioritize G2/Capterra/Trustpilot proof, AI-search comparison content, and rival friction wedges." : "LOCAL & PERCEPTION PRIORITY: Prioritize concrete page-level schema, GBP review friction remediation, and rival wedge assets."}
+6. NON-ENGLISH REVIEWS & HYGIENE: Translate any non-English review quote cleanly into English and append "[Translated]". NEVER output internal variable names like "geoProbe.actualLeaders", "offerSerp", or "ev.rivals" anywhere in the report.
+7. BANNED FILLER: Never write vague consultant advice like "conduct a gap analysis" or "enhance strategies". Every executable move MUST name a concrete asset, page, schema, rival wedge, or review friction cluster found in the evidence.
+8. Return ONLY clean inner HTML using <h2>, <h3>, <p>, <ul>, <li>, <blockquote>, and <a href="..."> (headings in Georgia serif color ${accent}, links in ${accent}). NO markdown fences, NO <html>/<body> wrappers, NO empty <li> tags.
+9. RETURN EXACTLY TWO MARKED BLOCKS separated by the exact string <!-- EXHIBITS_ANCHOR -->:
   - ABOVE <!-- EXHIBITS_ANCHOR --> (SECTION I: EXECUTIVE BRIEF):
     - Core Verdict (3 sharp sentences citing the exact Index, AI Share-of-Voice %, SERP rank, and #1 structural gap).
     - Top 3 Immediate Executable Moves (numbered 1-3, each with a bold action title, exact target page/rival/metric, and expected commercial impact). ZERO sales pitch here.
   - BELOW <!-- EXHIBITS_ANCHOR --> (SECTION II: DEEP EVIDENCE & COUNTER-INTELLIGENCE):
-    - Competitor-by-Competitor Teardown (ONLY the rivals in ev.rivals: positioning wedge, technical/offer advantage, verified 1–3★ review weaknesses or unverified status, clickable source URLs).
+    - Competitor-by-Competitor Teardown (ONLY the watched rivals: positioning wedge, technical/offer advantage, verified 1–3★ review weaknesses or unverified status, clickable source URLs).
     - Live Review & Third-Party Perception Audit (quote exact 1–3★ Google reviews and third-party complaint threads found for target and rivals).
-    - AI-Search (GEO) & SERP Displacement Analysis (name the exact firms in geoProbe.actualLeaders that AI recommended instead and the exact domains ranking in offerSerp).
+    - AI-Search (GEO) & SERP Displacement Analysis (name the exact firms AI recommended instead and the exact domains ranking in the live category SERP, matching Exhibit A verbatim).
     - Do NOT write a closing sales section.
 
 EVIDENCE JSON:
@@ -871,7 +1027,7 @@ ${JSON.stringify({
   });
   const data = await res.json();
   if (!res.ok) throw new Error(`OpenAI error: ${JSON.stringify(data)}`);
-  return data.choices[0].message.content.replace(/^```html\s*/i, "").replace(/```\s*$/, "").trim();
+  return sanitizeDossierHtml(data.choices[0].message.content.replace(/^```html\s*/i, "").replace(/```\s*$/, ""));
 }
 
 async function runGeminiFaithfulnessAudit(draftHtml, evidenceSummary) {
@@ -1006,6 +1162,7 @@ async function runFulfillment() {
     console.log(`[PO Engine] Dispatching ${ws.target_company} (${gate.reason}).`);
 
     const isDiligence = services.some((s) => s === "svc-employer-diligence" || s === "svc-target-osint" || s === "apex-negotiation-file");
+    const isEmployerOnly = services.length > 0 && services.every((s) => s === "svc-employer-diligence");
     const accent = ws.account_type === "white_label" && ctx.brand_accent ? ctx.brand_accent : "#14362B";
 
     let finalHtml = "";
@@ -1015,7 +1172,7 @@ async function runFulfillment() {
 
     if (isDiligence) {
       console.log(`[PO Engine] Running Practice III OSINT Due Diligence sweep for ${ws.target_company}...`);
-      const ev = await collectDiligenceEvidence(ws, ctx);
+      const ev = await collectDiligenceEvidence(ws, ctx, isEmployerOnly);
       const { scorecardHtml, exhibitsHtml } = buildDiligenceVisuals(ev, accent);
       const bodyHtml = await generateDiligenceBody(ws, ctx, ws, ev);
       audit = await runGeminiFaithfulnessAudit(bodyHtml, {
@@ -1041,8 +1198,9 @@ async function runFulfillment() {
     }
 
     const recipients = JSON.parse(ws.delivery_emails_json || "[]");
+    let delivered = false;
     if (RESEND_API_KEY && recipients.length) {
-      await fetch("https://api.resend.com/emails", {
+      const mailRes = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1052,12 +1210,20 @@ async function runFulfillment() {
           html: finalHtml
         })
       });
-      console.log(`[PO Engine] Dispatched dossier to ${recipients.join(", ")} | ${audit.note}`);
+      if (!mailRes.ok) {
+        const errBody = await mailRes.text().catch(() => "");
+        console.error(`[PO Engine] Resend FAILED (${mailRes.status}) for ${ws.target_company}: ${errBody.slice(0, 300)}`);
+      } else {
+        delivered = true;
+        console.log(`[PO Engine] Dispatched dossier to ${recipients.join(", ")} | ${audit.note}`);
+      }
     }
 
-    await d1Query(`UPDATE workspaces SET last_delivered_at = CURRENT_TIMESTAMP WHERE workspace_id = ?`, [ws.workspace_id]);
-    if (ws.schedule === "one_time") {
-      await d1Query(`UPDATE workspaces SET status = 'completed' WHERE workspace_id = ?`, [ws.workspace_id]);
+    if (delivered) {
+      await d1Query(`UPDATE workspaces SET last_delivered_at = CURRENT_TIMESTAMP WHERE workspace_id = ?`, [ws.workspace_id]);
+      if (ws.schedule === "one_time") {
+        await d1Query(`UPDATE workspaces SET status = 'completed' WHERE workspace_id = ?`, [ws.workspace_id]);
+      }
     }
   }
 }
