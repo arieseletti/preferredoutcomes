@@ -1,8 +1,9 @@
 // ============================================================================
-// PREFERRED OUTCOMES // CONTINUOUS PRESS & TRADE JOURNAL OUTREACH ENGINE
+// PREFERRED OUTCOMES // CONTINUOUS PRESS & TRADE JOURNAL OUTREACH ENGINE v2
 // - Warmup-Gated (2026-12-14) + Holiday Hold + Weekday Schedule
 // - Beat-Based Continuous Matching (Auto-picks up new Tue/Thu Benchmark Studies)
 // - 30-Day Per-Editor Cooldown + 1-Per-Outlet/Day + Automatic D1 Opt-Out Guard
+// - News-Hook Subject Lines + Zero-Filler Editorial Data Notes
 // ============================================================================
 
 import fs from "fs";
@@ -99,27 +100,28 @@ async function draftEditorialNote(target, study) {
   const studyUrl = `${SITE_URL}/briefings/${study.slug}/`;
   const greeting = target.contact_name && !/desk|team/i.test(target.contact_name)
     ? `Hi ${target.contact_name},`
-    : `Hi ${target.publication} editorial team,`;
+    : `Hi ${target.publication} team,`;
 
   if (!OPENAI_API_KEY) {
     return {
-      subject: `Data note: ${study.market} benchmark`,
-      body: `${greeting}\n\nWe just published a live discovery benchmark covering ${study.market} (${study.title}).\n\nKey finding: ${study.headlineStat || study.summary}\n\nFull study and chart (free to cite with attribution to Preferred Outcomes):\n${studyUrl}\n\nHappy to share a custom cut or brief commentary if you cover this beat.\n\nPreferred Outcomes Desk`
+      subject: `Data: ${study.market} AI shortlist gap`,
+      body: `${greeting}\n\n${study.headlineStat || study.summary}\n\nFull chart and methodology (free to cite with attribution to Preferred Outcomes):\n${studyUrl}\n\nHappy to pull a specific company cut or share a 2-sentence analyst quote if you cover this.\n\nResearch Desk, Preferred Outcomes`
     };
   }
 
-  const prompt = `Write a concise, plain-text editorial data note to a trade journalist/editor (65 to 90 words MAX).
+  const prompt = `Write a sharp, human, plain-text editorial data tip to a busy trade editor (55 to 75 words MAX).
 
-STRICT RULES:
-1. Start with "${greeting}"
-2. Tone: calm, factual research desk sharing original data — ZERO sales pitch, ZERO hype, ZERO exclamation marks, ZERO PR buzzwords ("thrilled", "excited", "groundbreaking").
-3. Mention the exact study focus and key finding grounded strictly in the JSON below.
-4. Include the direct study URL (${studyUrl}) on its own line and note they are welcome to cite the aggregate figures/chart with attribution to Preferred Outcomes.
-5. End with a 1-line offer for custom dataset cuts or brief analyst commentary, signed "Preferred Outcomes Desk".
-6. Subject line: understated, factual, 6-10 words (no clickbait, no ALL CAPS).
-7. Return strict JSON: {"subject":"...", "body":"..."}
+STRICT STYLE & ANTI-AI RULES:
+1. SUBJECT LINE: Write a crisp news-hook subject line starting with "Data:" (6 to 10 words, concrete tension or gap — e.g., "Data: 4.7★ Soho hotels scoring 0% in AI shortlists"). NEVER write academic/paper titles like "AI Visibility Study of...".
+2. GREETING: Start with "${greeting}".
+3. SENTENCE 1 (LEAD WITH THE ANOMALY): Drop straight into the exact verified numbers/tension from the study JSON. STRICTLY BANNED openings: "Our recent study examined...", "We recently published...", "I wanted to share...", "I hope this finds you well...".
+4. ZERO AI FILLER: Strictly ban commentary fluff like "This indicates a concentrated visibility pattern", "highlights the importance of", "reveals a critical gap", or "in today's landscape". Let the raw numbers do all the work.
+5. LINK & ATTRIBUTION: Put one short line: "Full chart and methodology (free to cite with attribution to Preferred Outcomes):" followed immediately on the next line by ${studyUrl}
+6. CLOSING: One short, natural line offering to pull a specific local/category company or share a 2-sentence analyst quote if they cover this beat. Sign off simply as "Research Desk, Preferred Outcomes".
+7. ZERO exclamation marks, ZERO sales pitch, ZERO invented stats outside the JSON below.
+8. Return strict JSON: {"subject":"...", "body":"..."}
 
-TARGET: ${target.publication} (${target.role}, ${target.region || "Global"})
+TARGET OUTLET: ${target.publication} (${target.role}, ${target.region || "Global"})
 STUDY JSON:
 ${JSON.stringify({
   title: study.title,
@@ -143,7 +145,7 @@ ${JSON.stringify({
   if (!res.ok) throw new Error(`OpenAI draft failed: ${JSON.stringify(data)}`);
   const parsed = JSON.parse(data.choices?.[0]?.message?.content || "{}");
   return {
-    subject: (parsed.subject || `Benchmark data: ${study.market}`).trim(),
+    subject: (parsed.subject || `Data: ${study.market} benchmark`).trim(),
     body: (parsed.body || "").trim()
   };
 }
