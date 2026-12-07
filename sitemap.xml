@@ -2,7 +2,62 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://preferredoutcomes.org/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-07</lastmod>
     <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/executive-offer-diligence-reading-public-turnover-signals/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/tracking-competitor-pricing-shifts-without-enterprise-bloat/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/commercial-lease-and-vendor-due-diligence-red-flags/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/pre-acquisition-osint-checklist-mid-market-buyers/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/low-star-review-clusters-as-competitive-acquisition-wedges/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/white-label-client-intelligence-agency-retention-playbook/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/why-chatgpt-recommends-competitors-over-5-star-businesses/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/b2b-3pl-wms-ai-citation-benchmark-us/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/ai-search-gap-cosmetic-dentistry-austin/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://preferredoutcomes.org/briefings/ai-search-visibility-boutique-hotels-london/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
   </url>
 </urlset>
