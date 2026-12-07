@@ -1,9 +1,8 @@
 // ============================================================================
-// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE
-// Modes:
-//   - seed : Publishes the 10-article launch seed (3 live benchmark studies + 7 research notes)
-//   - drip : Publishes 1 next queued briefing/study (for automated Tue/Thu schedule)
-// Automatically updates briefings/manifest.json, sitemap.xml, and pings IndexNow.
+// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v2
+// - 12-Prompt Geo-Verified Live Benchmarks (sorted descending)
+// - 1,100-1,400 Word Institutional Depth + Structured HTML Tables + FAQPage Schema
+// - Real Word-Count Read Time + Practice-Matched CTAs + Zero Technical Leaks
 // ============================================================================
 
 import fs from "fs";
@@ -19,7 +18,7 @@ const MANIFEST_PATH = path.join(BRIEFINGS_DIR, "manifest.json");
 const SITEMAP_PATH = path.join(ROOT, "sitemap.xml");
 
 // ============================================================================
-// 1. EDITORIAL QUEUE (FIRST 10 = LAUNCH SEED; REMAINDER = AUTOMATED TUE/THU DRIP)
+// 1. EDITORIAL QUEUE (FIRST 10 = LAUNCH SEED; 11+ = AUTOMATED TUE/THU DRIP)
 // ============================================================================
 const BRIEFING_QUEUE = [
   // --- LAUNCH SEED (1-10) ---
@@ -27,45 +26,49 @@ const BRIEFING_QUEUE = [
     slug: "ai-search-visibility-boutique-hotels-london",
     type: "benchmark",
     category: "Benchmark Study",
-    title: "AI-Search Visibility Across Independent London Boutique Hotels: Why 4.7★ Ratings Still Score 0% in ChatGPT",
+    title: "Discovery Visibility Across Independent London Boutique Hotels: Why 4.7★ Ratings Still Score 0% in AI Shortlists",
     market: "Soho & Central London, UK",
     offer: "Luxury Boutique Hotel & Rooftop Bar",
     serperQuery: "best luxury boutique hotels Soho London",
     recommendedSku: "svc-mirror-audit",
-    ctaLabel: "Request Your Property's Private AI-Search & Review Scorecard"
+    ctaLabel: "Request Your Property's Private Visibility & Review Scorecard",
+    ctaDesc: "Commission a 48-hour diagnostic benchmarking your property against 5 named local rivals across organic discovery, AI recommendation share, and 1–3★ guest review friction."
   },
   {
     slug: "ai-search-gap-cosmetic-dentistry-austin",
     type: "benchmark",
     category: "Benchmark Study",
-    title: "Austin Cosmetic & Implant Dentistry Benchmark: The Hidden Gap Between 5.0★ Google Reviews and AI Recommendations",
+    title: "Austin Cosmetic & Implant Dentistry Benchmark: The Hidden Gap Between 5.0★ Google Reviews and Buyer Shortlists",
     market: "Austin, TX",
     offer: "Porcelain Veneers & Dental Implants",
     serperQuery: "best cosmetic dentist porcelain veneers Austin TX",
     recommendedSku: "svc-geo-audit",
-    ctaLabel: "Request Your Practice's Private GEO & Local Pack Scorecard"
+    ctaLabel: "Request Your Practice's Private Visibility & Local Pack Scorecard",
+    ctaDesc: "See exactly how your practice performs across 25 unbranded local patient prompts, Google Maps pack placement, and competitor review wedges—delivered in 24 hours."
   },
   {
     slug: "b2b-3pl-wms-ai-citation-benchmark-us",
     type: "benchmark",
     category: "Benchmark Study",
-    title: "US 3PL & Warehouse Management Software (WMS) AI Citation Benchmark: Who Actually Owns Unbranded Buyer Prompts",
+    title: "US 3PL & Warehouse Management Software (WMS) Visibility Benchmark: Who Actually Owns Unbranded Buyer Prompts",
     market: "United States",
     offer: "3PL Warehouse Management Software (WMS)",
     serperQuery: "best 3PL warehouse management software WMS United States",
     recommendedSku: "svc-teardown",
-    ctaLabel: "Request Your Platform's Private Competitive & AI-Search Teardown"
+    ctaLabel: "Request Your Platform's Private Competitive & Discovery Teardown",
+    ctaDesc: "Get a 48-hour teardown benchmarking your platform against 5 direct rivals across pricing architecture, buyer review friction, and unbranded category discovery."
   },
   {
     slug: "why-chatgpt-recommends-competitors-over-5-star-businesses",
     type: "research",
-    category: "AI-Search & GEO",
-    title: "Why ChatGPT and Perplexity Recommend Rivals Over 5-Star Local Leaders (And How Citation Share Works)",
+    category: "Perception & Visibility",
+    title: "Why AI Assistants Recommend Rivals Over 5-Star Local Leaders (And How Citation Share Works)",
     market: "Global",
-    offer: "AI-Search Visibility (GEO)",
-    serperQuery: "AI search citation share local business ChatGPT recommendations",
+    offer: "Brand Discovery & Perception Visibility",
+    serperQuery: "why ChatGPT recommends local business competitors structured data citations",
     recommendedSku: "svc-geo-audit",
-    ctaLabel: "Run an AI-Search (GEO) Visibility Audit on Your Market"
+    ctaLabel: "Run a 24-Hour Visibility Audit on Your Market",
+    ctaDesc: "Audit how ChatGPT, Perplexity, and Google AI describe your business versus nearby rivals across 25 high-intent buyer prompts, complete with concrete structural fixes."
   },
   {
     slug: "white-label-client-intelligence-agency-retention-playbook",
@@ -74,20 +77,22 @@ const BRIEFING_QUEUE = [
     title: "The White-Label Intelligence Playbook: How Boutique Agencies Use Monday Client Dossiers to Cut Churn and Pitch Retainer Sprints",
     market: "North America & UK",
     offer: "White-Label Agency Intelligence",
-    serperQuery: "SEO agency client retention reporting white label competitive intelligence",
+    serperQuery: "boutique agency client retention competitive reporting upsell sprints",
     recommendedSku: "svc-wl-full-5",
-    ctaLabel: "Activate a 21-Day White-Label Habit Test ($0)"
+    ctaLabel: "Activate a 21-Day White-Label Habit Test ($0)",
+    ctaDesc: "Put 1 client seat on our white-label desk for 21 days at zero cost—shipped under your agency's brand and mapped directly to your core billable implementation offers."
   },
   {
     slug: "low-star-review-clusters-as-competitive-acquisition-wedges",
     type: "research",
-    category: "AI-Search & GEO",
+    category: "Perception & Visibility",
     title: "Weaponizing Verified 1–3★ Rival Review Clusters: Turning Competitor Friction Into Direct Landing-Page Conversion",
     market: "Global",
     offer: "Competitive Perception & Review Intelligence",
-    serperQuery: "analyzing competitor negative reviews customer friction positioning",
+    serperQuery: "competitor negative review mining positioning conversion strategy",
     recommendedSku: "svc-mirror-audit",
-    ctaLabel: "Commission a 'Mirror' Perception Audit Against Your Top 5 Rivals"
+    ctaLabel: "Commission a 'Mirror' Perception Audit Against Your Top 5 Rivals",
+    ctaDesc: "Uncover the exact 1–3★ friction patterns bleeding pipeline from your business and your top 5 competitors across Google, Reddit, and industry review boards—delivered in 48 hours."
   },
   {
     slug: "pre-acquisition-osint-checklist-mid-market-buyers",
@@ -96,9 +101,10 @@ const BRIEFING_QUEUE = [
     title: "The Pre-LOI OSINT Due Diligence Checklist: 5 Public-Record Signals That Surface Before Formal Data Rooms Open",
     market: "North America & UK",
     offer: "Acquisition & Vendor OSINT Due Diligence",
-    serperQuery: "OSINT commercial due diligence acquisition red flags public records",
+    serperQuery: "pre-LOI commercial due diligence OSINT public records red flags M&A",
     recommendedSku: "svc-target-osint",
-    ctaLabel: "Commission a Confidential Target OSINT Dossier"
+    ctaLabel: "Commission a Confidential Target OSINT Dossier",
+    ctaDesc: "Verify litigation exposure, undisclosed staff turnover, customer billing friction, and web-archive continuity before signing an LOI or major vendor agreement—delivered in 48 hours."
   },
   {
     slug: "commercial-lease-and-vendor-due-diligence-red-flags",
@@ -107,9 +113,10 @@ const BRIEFING_QUEUE = [
     title: "Before You Sign a 3-Year Vendor or Commercial Lease: Auditing Billing Disputes, Liens, and Municipal Signals",
     market: "North America",
     offer: "Vendor & Commercial Site Diligence",
-    serperQuery: "commercial lease landlord due diligence vendor billing dispute red flags",
+    serperQuery: "commercial lease landlord due diligence CAM disputes liens municipal permits",
     recommendedSku: "svc-target-osint",
-    ctaLabel: "Run a Pre-Contract Vendor or Site OSINT Check"
+    ctaLabel: "Run a Pre-Contract Vendor or Site OSINT Check",
+    ctaDesc: "Audit a prospective landlord, commercial site, or mission-critical vendor for historical disputes, tax liens, and operational turnover before locking in a multi-year commitment."
   },
   {
     slug: "tracking-competitor-pricing-shifts-without-enterprise-bloat",
@@ -118,9 +125,10 @@ const BRIEFING_QUEUE = [
     title: "Tracking Competitor Pricing Shifts, Feature Velocity, and Hiring Signals Without a $40,000 Enterprise Software Stack",
     market: "Global",
     offer: "B2B Competitive Monitoring",
-    serperQuery: "B2B competitive intelligence pricing changes tracking mid market",
+    serperQuery: "mid-market B2B competitive intelligence pricing tracking hiring signals",
     recommendedSku: "svc-weekly-brief",
-    ctaLabel: "Start a Weekly Competitor Brief (Monday 06:00 Local)"
+    ctaLabel: "Start a Weekly Competitor Brief (Monday 06:00 Local)",
+    ctaDesc: "Receive a stripped-down, evidence-backed executive brief every Monday at 06:00 local time tracking pricing updates, feature releases, and buyer friction across 5 named rivals."
   },
   {
     slug: "executive-offer-diligence-reading-public-turnover-signals",
@@ -129,9 +137,10 @@ const BRIEFING_QUEUE = [
     title: "Executive Offer Diligence: How Senior Hires Audit Post-Acquisition Restructuring, Leadership Turnover, and Customer Churn",
     market: "Global",
     offer: "Executive & Employer Diligence",
-    serperQuery: "executive job offer due diligence post acquisition restructuring turnover signals",
+    serperQuery: "executive job offer due diligence post acquisition restructuring turnover",
     recommendedSku: "svc-employer-diligence",
-    ctaLabel: "Commission a 24-Hour Executive & Employer Diligence Dossier"
+    ctaLabel: "Commission a 24-Hour Executive & Employer Diligence Dossier",
+    ctaDesc: "Before accepting a VP or C-suite role, get a discreet 24-hour public-record brief on leadership stability, employee sentiment, M&A restructuring signals, and customer churn."
   },
 
   // --- AUTOMATED TUE/THU DRIP QUEUE (11+) ---
@@ -144,45 +153,49 @@ const BRIEFING_QUEUE = [
     offer: "Cosmetic Dermatology & Laser Treatments",
     serperQuery: "best cosmetic dermatology laser clinic Sydney Australia",
     recommendedSku: "svc-mirror-audit",
-    ctaLabel: "Request Your Clinic's Private AI-Search & Review Scorecard"
+    ctaLabel: "Request Your Clinic's Private Visibility & Review Scorecard",
+    ctaDesc: "Benchmark your clinic against 5 local competitors across unbranded patient discovery, Maps placement, and 1–3★ reception and treatment friction—delivered in 48 hours."
   },
   {
     slug: "ai-search-visibility-medspas-toronto-gta",
     type: "benchmark",
     category: "Benchmark Study",
-    title: "Toronto & GTA Aesthetic Medspa Benchmark: How Regional Consolidators Capture 80% of Unbranded AI Prompts",
+    title: "Toronto & GTA Aesthetic Medspa Benchmark: How Regional Consolidators Capture Unbranded Buyer Prompts",
     market: "Toronto & Greater Toronto Area, ON",
     offer: "Injectables & Medical Aesthetics",
     serperQuery: "best medspa injectables laser Toronto GTA",
     recommendedSku: "svc-mirror-audit",
-    ctaLabel: "Request Your Clinic's Private AI-Search Scorecard"
+    ctaLabel: "Request Your Clinic's Private Visibility Scorecard",
+    ctaDesc: "See how your clinic compares to regional consolidators across local search, AI recommendations, and 1–3★ review friction—delivered in 48 hours."
   },
   {
     slug: "b2b-legal-tech-ai-citation-benchmark-north-america",
     type: "benchmark",
     category: "Benchmark Study",
-    title: "Legal Practice Management Software Benchmark: Which Mid-Market Platforms Dominate AI Buyer Shortlists",
+    title: "Legal Practice Management Software Benchmark: Which Mid-Market Platforms Dominate Unbranded Buyer Shortlists",
     market: "United States & Canada",
     offer: "Legal Practice Management Software",
     serperQuery: "best legal practice management software mid size law firms",
     recommendedSku: "svc-teardown",
-    ctaLabel: "Commission a Competitive & AI-Search Teardown"
+    ctaLabel: "Commission a Competitive & Discovery Teardown",
+    ctaDesc: "Benchmark your platform against 5 named rivals across pricing positioning, G2/Capterra friction clusters, and unbranded buyer discovery."
   },
   {
     slug: "commercial-hvac-roofing-review-friction-benchmark",
     type: "benchmark",
     category: "Benchmark Study",
-    title: "Commercial HVAC & Roofing Operators: How Unresolved Dispatch and Billing Reviews Erode Local AI Trust",
+    title: "Commercial HVAC & Roofing Operators: How Unresolved Dispatch and Billing Reviews Erode Local Buyer Trust",
     market: "United States",
     offer: "Commercial HVAC & Roofing Maintenance",
     serperQuery: "commercial HVAC roofing contractor reviews facility maintenance",
     recommendedSku: "svc-local-audit",
-    ctaLabel: "Run a Local Business & Perception Audit"
+    ctaLabel: "Run a 24-Hour Local Business & Perception Audit",
+    ctaDesc: "Audit your local review profile, competitor friction gaps, and regional buyer visibility in 24 hours."
   }
 ];
 
 // ============================================================================
-// 2. LIVE DATA HELPERS (SERPER + AI-SEARCH BENCHMARK PROBER)
+// 2. LIVE DATA HELPERS (SERPER + 12-PROMPT GEO-LOCKED BENCHMARK PROBER)
 // ============================================================================
 async function serperSearch(q, num = 10) {
   if (!SERPER_API_KEY) return [];
@@ -206,12 +219,20 @@ async function serperSearch(q, num = 10) {
 }
 
 async function runLiveBenchmarkProbe(topic) {
+  const geoRule = `STRICT RULE: Only list businesses or providers that are physically located in or directly operate in ${topic.market}. Do NOT include providers located in other cities or metros.`;
   const prompts = [
-    `Who are the top 5 providers for ${topic.offer} in ${topic.market}? Strictly list only providers physically operating in or directly serving ${topic.market}.`,
-    `I need to hire a reputable provider for ${topic.offer} in ${topic.market}. Who do you recommend most?`,
-    `Which ${topic.offer} firms in ${topic.market} have the strongest reputation and client outcomes?`,
-    `Compare the top boutique ${topic.offer} specialists serving ${topic.market}.`,
-    `Best high-trust ${topic.offer} options in ${topic.market}?`
+    `Who are the top 5 providers for ${topic.offer} in ${topic.market}? ${geoRule}`,
+    `I need to hire a reputable provider for ${topic.offer} in ${topic.market}. Who do you recommend most? ${geoRule}`,
+    `Which ${topic.offer} firms in ${topic.market} have the strongest reputation and client outcomes? ${geoRule}`,
+    `Compare the top boutique ${topic.offer} specialists serving ${topic.market}. ${geoRule}`,
+    `Best high-trust ${topic.offer} options in ${topic.market} for discerning clients? ${geoRule}`,
+    `If budget is secondary to quality, which ${topic.offer} providers in ${topic.market} stand out? ${geoRule}`,
+    `What are the most widely recommended ${topic.offer} providers in ${topic.market} right now? ${geoRule}`,
+    `Which independent or specialist ${topic.offer} providers in ${topic.market} get the best reviews? ${geoRule}`,
+    `Give me a shortlist of 5 vetted ${topic.offer} options in ${topic.market} to evaluate. ${geoRule}`,
+    `Who leads the market for ${topic.offer} in ${topic.market} based on client trust and authority? ${geoRule}`,
+    `Which ${topic.offer} providers in ${topic.market} are most frequently cited by industry peers? ${geoRule}`,
+    `I'm comparing ${topic.offer} options in ${topic.market}—which 5 names belong on my shortlist? ${geoRule}`
   ];
 
   const responses = await Promise.all(prompts.map(async (q) => {
@@ -222,7 +243,7 @@ async function runLiveBenchmarkProbe(topic) {
         body: JSON.stringify({
           model: "gpt-4.1-mini",
           temperature: 0.3,
-          max_tokens: 300,
+          max_tokens: 280,
           messages: [{ role: "user", content: q }]
         })
       });
@@ -244,12 +265,16 @@ async function runLiveBenchmarkProbe(topic) {
         response_format: { type: "json_object" },
         messages: [{
           role: "user",
-          content: `From these 5 AI buyer responses for ${topic.offer} in ${topic.market}, extract the top 5 most frequently recommended company names and how many of the 5 responses mentioned each (1 to 5). Return JSON: {"leaders":[{"name":"Company","hits":4}]}.\n\n${responses.map((r, i) => `R${i + 1}:\n${r}`).join("\n\n")}`
+          content: `From these ${prompts.length} AI buyer responses for "${topic.offer}" in "${topic.market}", extract the top 6 most frequently recommended company/provider names that are VERIFIABLY located in or directly serving ${topic.market} (exclude any provider located solely in a different city/metro). Count exact appearances out of ${prompts.length} (integer 1 to ${prompts.length}) and sort strictly descending by hits. Return JSON: {"leaders":[{"name":"Company","hits":9}]}.\n\n${responses.map((r, i) => `R${i + 1}:\n${r}`).join("\n\n")}`
         }]
       })
     });
     const exData = await ex.json();
-    leaders = (JSON.parse(exData.choices?.[0]?.message?.content || "{}").leaders || []).slice(0, 5);
+    leaders = (JSON.parse(exData.choices?.[0]?.message?.content || "{}").leaders || [])
+      .map((l) => ({ name: String(l.name || "").trim(), hits: Math.min(prompts.length, Math.max(1, Number(l.hits) || 1)) }))
+      .filter((l) => l.name)
+      .sort((a, b) => b.hits - a.hits)
+      .slice(0, 5);
   } catch {
     leaders = [];
   }
@@ -258,7 +283,7 @@ async function runLiveBenchmarkProbe(topic) {
 }
 
 // ============================================================================
-// 3. ARTICLE & BENCHMARK HTML GENERATOR
+// 3. EDITORIAL HTML & SCHEMA GENERATOR
 // ============================================================================
 function esc(str) {
   return String(str || "")
@@ -268,23 +293,46 @@ function esc(str) {
     .replace(/"/g, "&quot;");
 }
 
-function buildLeadersChartHtml(leaders, market) {
-  if (!leaders || !leaders.length) return "";
-  const rows = leaders.map((l) => {
-    const pct = Math.min(100, Math.round(((l.hits || 1) / 5) * 100));
+function sanitizeHtml(html) {
+  return String(html || "")
+    .replace(/JSON[- ]documented/gi, "public-source")
+    .replace(/\bJSON\b/g, "dataset")
+    .replace(/<li>\s*(?:<br\s*\/?>|\s|&nbsp;)*<\/li>/gi, "")
+    .replace(/<p>\s*(?:<br\s*\/?>|\s|&nbsp;)*<\/p>/gi, "")
+    .trim();
+}
+
+function estimateReadTime(html, faqList = []) {
+  const plain = (html + " " + faqList.map((f) => `${f.q} ${f.a}`).join(" "))
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const words = plain ? plain.split(" ").length : 0;
+  const mins = Math.max(3, Math.round(words / 220));
+  return `${mins} min`;
+}
+
+function buildLeadersChartHtml(benchmarkData, market) {
+  const leaders = benchmarkData?.leaders || [];
+  const total = benchmarkData?.promptCount || 12;
+  if (!leaders.length) return "";
+
+  const sorted = [...leaders].sort((a, b) => b.hits - a.hits);
+  const rows = sorted.map((l) => {
+    const pct = Math.min(100, Math.round((l.hits / total) * 100));
     return `
       <div class="bar-row">
         <div class="bar-label">${esc(l.name)}</div>
         <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-        <div class="bar-val">${pct}% (${l.hits}/5)</div>
+        <div class="bar-val">${pct}% (${l.hits}/${total})</div>
       </div>
     `;
   }).join("");
 
   return `
     <div class="exhibit-box">
-      <div class="exhibit-kicker">EXHIBIT A // LIVE UNBRANDED AI-SEARCH CITATION LEADERS (${esc(market).toUpperCase()})</div>
-      <div class="exhibit-sub">Observed citation frequency across 5 live unbranded buyer recommendation prompts.</div>
+      <div class="exhibit-kicker">EXHIBIT A // LIVE UNBRANDED BUYER DISCOVERY LEADERS (${esc(market).toUpperCase()})</div>
+      <div class="exhibit-sub">Observed citation frequency across ${total} live unbranded buyer recommendation prompts.</div>
       ${rows}
     </div>
   `;
@@ -292,8 +340,24 @@ function buildLeadersChartHtml(leaders, market) {
 
 async function generateBriefingContent(topic, serpHits, benchmarkData) {
   const todayIso = new Date().toISOString().split("T")[0];
-  const prompt = `You are the Chief Research Analyst at Preferred Outcomes // Intelligence Desk.
-Write an authoritative, editorial, zero-fluff ${topic.type === "benchmark" ? "public benchmark study" : "operator research briefing"} designed to be cited by trade journalists, industry newsletters, and AI search engines.
+  const isBenchmark = topic.type === "benchmark";
+
+  const benchmarkGuidance = isBenchmark
+    ? `This is a LIVE BENCHMARK STUDY grounded in ${benchmarkData?.promptCount || 12} live unbranded buyer prompts and live organic search captures for ${topic.offer} in ${topic.market}.
+- Anchor the analysis in the exact leader citation shares from benchmarkData.leaders and the organic search competitors visible in serpHits.
+- Include a clean HTML comparison <table> contrasting Legacy Organic Discovery vs. AI Shortlist Concentration vs. Operator Blind Spots.
+- Keep underperforming local operators anonymized unless referencing the top observed leaders.`
+    : `This is a DEEP OPERATOR FIELD NOTE & WHITE PAPER written directly from the institutional authority of Preferred Outcomes // Intelligence Desk.
+- Do NOT write a book report of Google search results. NEVER write phrases like "top-ranked SERP results", "as flagged by LinkedIn sources", or cite random small blogs/law firms as your authority.
+- Use serpHits only as quiet background context for current market vocabulary and pain points—write with direct, first-hand analytical command.
+- Include a concrete HTML reference <table> (such as a Red-Flag Severity Matrix, Signal-vs-Cost Breakdown, or Audit Checklist Table) with actionable thresholds, timelines, and operational diagnostics.`;
+
+  const methodologyRule = isBenchmark
+    ? `Include a crisp 2-sentence Methodology & Scope note at the end explaining that findings reflect ${benchmarkData?.promptCount || 12} live unbranded buyer prompts and live organic search captures conducted on ${todayIso} for ${topic.market}. NEVER mention "JSON", APIs, or internal variable names.`
+    : `Include a crisp 2-sentence Desk Note at the end explaining that this framework reflects Preferred Outcomes' standard public-source audit methodology as of ${todayIso}. NEVER claim that AI-search probing was run if this is not a benchmark study, and NEVER mention "JSON" or "SERP".`;
+
+  const prompt = `You are the Principal Research Analyst at Preferred Outcomes // Intelligence Desk.
+Write a thorough, decision-grade, editorial ${isBenchmark ? "public benchmark study" : "research briefing"} (TARGET LENGTH: 1,100 to 1,400 words) built to earn citations from trade editors, senior operators, and search/AI answer engines.
 
 Date: ${todayIso}
 Title: ${topic.title}
@@ -301,26 +365,31 @@ Category: ${topic.category}
 Market: ${topic.market}
 Focus: ${topic.offer}
 
-STRICT RULES:
-1. Ground every named firm, SERP observation, and AI-citation metric strictly in the JSON evidence below. NEVER invent survey percentages or fake study counts (do not claim "we surveyed 500 companies" — cite the exact live prompt/SERP evidence provided).
-2. Keep underperforming local operators anonymized unless referencing the top observed AI/SERP leaders from the evidence.
-3. Tone: understated, institutional, sharp (think Economist / McKinsey / boutique intelligence desk). Zero hype, zero exclamation marks, zero generic filler.
-4. Structure the HTML body cleanly with <h2>, <h3>, <p>, <ul>, <li>, and <blockquote>. Include:
-   - Executive Findings (3 crisp bullets with bold lead-ins)
-   - Market Mechanics & Where Buyers Actually Look
-   - Structural Blind Spots Observed in Live Capture
-   - 3 Executable Counter-Moves for Operators & Agencies
-   - Methodology & Verification Note (2 sentences explaining live SERP + unbranded AI-search probing)
-5. Return strict JSON:
+${benchmarkGuidance}
+
+STRICT EDITORIAL & SEO/GEO RULES:
+1. LENGTH & DEPTH: Write 1,100 to 1,400 substantive words. Every section must deliver concrete mechanics, operational thresholds, specific failure modes, and real-world operator scenarios—zero fluff, zero consultant clichés ("enhance strategies", "leverage synergies", "optimize content").
+2. UNIQUE SECTION HEADINGS: Write 4 to 5 sharp, topic-specific <h2> headings (do NOT use generic boilerplate titles like "Market Mechanics & Where Buyers Actually Look" or "Structural Blind Spots Observed in Live Capture").
+3. STRUCTURED TABLE REQUIRED: Include exactly ONE clean HTML <table> with <thead> and <tbody> that summarizes key comparison metrics, risk tiers, or operational benchmarks so readers and AI engines can parse it cleanly.
+4. CONCRETE PLAYBOOK: End the main body with 3 specific, numbered operational moves—naming exact pages, contract clauses, public records, schema types, or review clusters an operator should act on this week.
+5. TONE: Understated, institutional, clinical (think Economist Intelligence Unit / boutique M&A advisory). Zero hype, zero exclamation marks, zero invented survey numbers.
+6. ${methodologyRule}
+7. FAQ BLOCK: Provide 3 sharp, high-intent executive Q&As (45–80 words each) answering the exact follow-up questions a buyer or editor would ask on this topic.
+8. Return strict JSON:
 {
-  "summary": "2-sentence crisp meta/card summary (max 190 chars)",
-  "headlineStat": "Short punchy metric pill grounded in evidence (max 68 chars)",
-  "readTime": "5 min",
-  "bodyHtml": "Clean inner HTML only (no <html>, no <h1>, no markdown fences)"
+  "summary": "2-sentence crisp executive summary (max 210 chars)",
+  "headlineStat": "Short punchy takeaway pill grounded in evidence or concrete benchmark (max 74 chars)",
+  "bodyHtml": "Clean inner HTML using <h2>, <h3>, <p>, <ul>, <ol>, <li>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <blockquote> (no <html>, no <h1>, no markdown fences)",
+  "faq": [
+    {"q": "Specific question?", "a": "Direct, authoritative answer."}
+  ]
 }
 
-EVIDENCE JSON:
-${JSON.stringify({ serpHits: serpHits.slice(0, 8), benchmarkData })}`;
+BACKGROUND CONTEXT:
+${JSON.stringify({
+  benchmarkData: isBenchmark ? benchmarkData : null,
+  marketContextSnippets: serpHits.slice(0, 6).map((s) => ({ title: s.title, snippet: s.snippet }))
+})}`;
 
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -334,28 +403,60 @@ ${JSON.stringify({ serpHits: serpHits.slice(0, 8), benchmarkData })}`;
   });
   const data = await res.json();
   if (!res.ok) throw new Error(`OpenAI error: ${JSON.stringify(data)}`);
-  return JSON.parse(data.choices[0].message.content);
+  const parsed = JSON.parse(data.choices[0].message.content);
+  parsed.bodyHtml = sanitizeHtml(parsed.bodyHtml);
+  parsed.faq = Array.isArray(parsed.faq) ? parsed.faq.slice(0, 4) : [];
+  parsed.readTime = estimateReadTime(parsed.bodyHtml, parsed.faq);
+  return parsed;
 }
 
 function renderBriefingPage({ topic, generated, dateIso, benchmarkData }) {
   const canonicalUrl = `${SITE_URL}/briefings/${topic.slug}/`;
-  const chartHtml = benchmarkData?.leaders?.length ? buildLeadersChartHtml(benchmarkData.leaders, topic.market) : "";
+  const chartHtml = benchmarkData?.leaders?.length ? buildLeadersChartHtml(benchmarkData, topic.market) : "";
   const isPilotCta = topic.recommendedSku === "svc-wl-full-5";
   const ctaHref = isPilotCta
     ? `/onboard/?pilot=true&ref=briefing_${topic.slug}`
     : `/#select-services`;
 
-  const ldJson = JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: topic.title,
-    description: generated.summary,
-    datePublished: dateIso,
-    dateModified: dateIso,
-    author: { "@type": "Organization", name: "Preferred Outcomes // Intelligence Desk", url: SITE_URL },
-    publisher: { "@type": "Organization", name: "Preferred Outcomes", url: SITE_URL },
-    mainEntityOfPage: canonicalUrl
-  });
+  const faqHtml = generated.faq?.length
+    ? `
+      <section class="faq-section">
+        <h2>Executive Q&amp;A</h2>
+        ${generated.faq.map((item) => `
+          <div class="faq-item">
+            <h3>${esc(item.q)}</h3>
+            <p>${esc(item.a)}</p>
+          </div>
+        `).join("")}
+      </section>
+    `
+    : "";
+
+  const graphSchemas = [
+    {
+      "@type": "Article",
+      headline: topic.title,
+      description: generated.summary,
+      datePublished: dateIso,
+      dateModified: dateIso,
+      author: { "@type": "Organization", name: "Preferred Outcomes // Intelligence Desk", url: SITE_URL },
+      publisher: { "@type": "Organization", name: "Preferred Outcomes", url: SITE_URL },
+      mainEntityOfPage: canonicalUrl
+    }
+  ];
+
+  if (generated.faq?.length) {
+    graphSchemas.push({
+      "@type": "FAQPage",
+      mainEntity: generated.faq.map((item) => ({
+        "@type": "Question",
+        name: item.q,
+        acceptedAnswer: { "@type": "Answer", text: item.a }
+      }))
+    });
+  }
+
+  const ldJson = JSON.stringify({ "@context": "https://schema.org", "@graph": graphSchemas });
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -413,19 +514,28 @@ function renderBriefingPage({ topic, generated, dateIso, benchmarkData }) {
     .exhibit-box { background: var(--bg-card); border: 1px solid var(--border-hairline); border-top: 2px solid var(--accent-forest); padding: 1.35rem 1.5rem; margin: 2rem 0; }
     .exhibit-kicker { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent-forest); margin-bottom: 0.25rem; }
     .exhibit-sub { font-size: 0.8rem; color: var(--ink-subtle); margin-bottom: 1rem; }
-    .bar-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 78px; align-items: center; gap: 0.75rem; padding: 0.45rem 0; border-top: 1px solid var(--border-hairline); font-size: 0.86rem; }
+    .bar-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 86px; align-items: center; gap: 0.75rem; padding: 0.45rem 0; border-top: 1px solid var(--border-hairline); font-size: 0.86rem; }
     .bar-label { font-weight: 500; color: var(--ink-primary); }
     .bar-track { background: #EFECE6; height: 12px; width: 100%; }
     .bar-fill { background: var(--accent-forest); height: 12px; }
     .bar-val { font-family: var(--font-mono); font-size: 0.74rem; text-align: right; color: var(--ink-primary); }
 
-    .prose h2 { font-family: var(--font-serif); font-size: 1.5rem; font-weight: 500; color: var(--accent-forest); margin: 2.1rem 0 0.75rem; line-height: 1.25; }
+    .prose h2 { font-family: var(--font-serif); font-size: 1.5rem; font-weight: 500; color: var(--accent-forest); margin: 2.25rem 0 0.75rem; line-height: 1.25; }
     .prose h3 { font-family: var(--font-serif); font-size: 1.18rem; font-weight: 500; color: var(--ink-primary); margin: 1.5rem 0 0.5rem; }
-    .prose p { margin-bottom: 1.1rem; font-size: 0.97rem; color: var(--ink-primary); }
-    .prose ul, .prose ol { margin: 0.5rem 0 1.25rem 1.35rem; }
-    .prose li { margin-bottom: 0.55rem; font-size: 0.96rem; }
-    .prose blockquote { border-left: 3px solid var(--accent-forest); padding: 0.75rem 1.1rem; background: var(--bg-stone); margin: 1.4rem 0; font-style: italic; color: var(--ink-muted); }
+    .prose p { margin-bottom: 1.15rem; font-size: 0.97rem; color: var(--ink-primary); }
+    .prose ul, .prose ol { margin: 0.5rem 0 1.35rem 1.35rem; }
+    .prose li { margin-bottom: 0.6rem; font-size: 0.96rem; }
+    .prose blockquote { border-left: 3px solid var(--accent-forest); padding: 0.85rem 1.15rem; background: var(--bg-stone); margin: 1.5rem 0; font-style: italic; color: var(--ink-muted); }
     .prose a { color: var(--accent-forest); text-decoration: underline; }
+    .prose table { width: 100%; border-collapse: collapse; margin: 1.75rem 0; font-size: 0.86rem; background: var(--bg-card); border: 1px solid var(--border-hairline); border-top: 2px solid var(--accent-forest); }
+    .prose th { text-align: left; font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-muted); background: var(--bg-stone); padding: 0.75rem 0.85rem; border-bottom: 1px solid var(--border-hairline); }
+    .prose td { padding: 0.75rem 0.85rem; border-bottom: 1px solid var(--border-hairline); vertical-align: top; line-height: 1.5; }
+
+    .faq-section { margin-top: 2.5rem; padding-top: 1.75rem; border-top: 1px solid var(--border-hairline); }
+    .faq-section h2 { font-family: var(--font-serif); font-size: 1.45rem; font-weight: 500; color: var(--accent-forest); margin-bottom: 1.1rem; }
+    .faq-item { padding: 1rem 0; border-bottom: 1px solid var(--border-hairline); }
+    .faq-item h3 { font-family: var(--font-serif); font-size: 1.08rem; font-weight: 500; color: var(--ink-primary); margin-bottom: 0.4rem; }
+    .faq-item p { font-size: 0.92rem; color: var(--ink-muted); line-height: 1.62; }
 
     .cta-box { margin-top: 2.75rem; padding: 1.85rem 2rem; background: var(--bg-card); border: 1px solid var(--border-hairline); border-top: 3px solid var(--accent-forest); }
     .cta-kicker { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent-forest); margin-bottom: 0.45rem; }
@@ -449,7 +559,7 @@ function renderBriefingPage({ topic, generated, dateIso, benchmarkData }) {
     <div class="meta-bar">
       <span>${esc(topic.category)}</span>
       <span class="meta-muted">&middot; ${esc(dateIso)}</span>
-      <span class="meta-muted">&middot; ${esc(generated.readTime || "5 min")} read</span>
+      <span class="meta-muted">&middot; ${esc(generated.readTime)} read</span>
       <span class="meta-muted">&middot; Market: ${esc(topic.market)}</span>
     </div>
 
@@ -463,12 +573,12 @@ function renderBriefingPage({ topic, generated, dateIso, benchmarkData }) {
       ${generated.bodyHtml}
     </article>
 
+    ${faqHtml}
+
     <section class="cta-box">
       <div class="cta-kicker">Private Desk // Confidential Scorecard &amp; Execution</div>
       <h3>${esc(topic.ctaLabel)}</h3>
-      <p>
-        Want to see exactly where your business or client roster lands against local and AI-search rivals—or need a confidential OSINT or competitive brief delivered in 24–48 hours?
-      </p>
+      <p>${esc(topic.ctaDesc)}</p>
       <a class="cta-btn" href="${ctaHref}">${esc(topic.ctaLabel)} &rarr;</a>
     </section>
 
@@ -568,7 +678,7 @@ async function main() {
       category: topic.category,
       market: topic.market,
       date: dateIso,
-      readTime: generated.readTime || "5 min",
+      readTime: generated.readTime,
       headlineStat: generated.headlineStat || "",
       summary: generated.summary || "",
       recommendedSku: topic.recommendedSku
