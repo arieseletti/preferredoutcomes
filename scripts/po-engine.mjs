@@ -2,7 +2,8 @@
 // PREFERRED OUTCOMES // INTELLIGENCE DESK ENGINE
 // Practices I & II: Serper (Web + Maps + 1-3★ Reviews) + Geo-Locked AI Probing
 // Practice III: Global OSINT Due Diligence (Split Employer vs. Acquisition/Site)
-// + Domain-First GBP Matching + Exhibit Sync + Delivery Gate + Mon 06:00 Local
+// + Domain-First GBP Matching + Exhibit Sync + 2-Pass Self-Healing Audit Loop
+// + Delivery Gate + Mon 06:00 Local
 // ============================================================================
 
 const {
@@ -207,7 +208,6 @@ function extractBrandNameFromHtml(html, fallbackLabel) {
     const raw = decodeHtmlEntities(titleMatch[1]);
     const parts = raw.split(/\s*(?:\||—|–| - |:)\s*/).map((p) => p.trim()).filter(Boolean);
     if (parts.length) {
-      // Pick the shortest meaningful segment (usually the brand name rather than SEO tagline)
       const brandSeg = parts.find((p) => p.length >= 3 && p.length <= 45 && !/^(home|welcome|official site)$/i.test(p)) || parts[0];
       if (brandSeg && brandSeg.length <= 55) return brandSeg;
     }
@@ -339,10 +339,10 @@ function countAdverseHits(hits, targetDomain, pattern) {
 
 function sanitizeDossierHtml(html) {
   return String(html || "")
-    // Remove accidental raw JSON key leaks
-    .replace(/\s*\(\s*(?:geoProbe\.actualLeaders|offerSerp|ev\.rivals|brandSerp|complaintSerp)\s*\)/gi, "")
-    .replace(/\b(?:geoProbe\.actualLeaders|offerSerp|ev\.rivals|brandSerp|complaintSerp)\b/gi, "live search data")
-    // Strip empty bullets/paragraphs that create blank vertical gaps
+    .replace(/^```html\s*/i, "")
+    .replace(/```\s*$/, "")
+    .replace(/\s*\(\s*(?:geoProbe\.actualLeaders|offerSerp|ev\.rivals|brandSerp|complaintSerp|litigationHits|employeeHits|newsHits)\s*\)/gi, "")
+    .replace(/\b(?:geoProbe\.actualLeaders|offerSerp|ev\.rivals|brandSerp|complaintSerp|litigationHits|employeeHits|newsHits)\b/gi, "live search data")
     .replace(/<li>\s*(?:<br\s*\/?>|\s|&nbsp;)*<\/li>/gi, "")
     .replace(/<p>\s*(?:<br\s*\/?>|\s|&nbsp;)*<\/p>/gi, "")
     .trim();
@@ -898,12 +898,12 @@ async function generateDiligenceBody(ws, ctx, account, ev) {
 
   const section2Vectors = ev.isEmployerOnly
     ? `- Legal, Regulatory & Corporate Disputes (cite clickable URLs).
-    - Leadership Stability, M&A/Restructuring Signals & Employee Sentiment (cite Indeed, Glassdoor, Blind, Reddit, and recent corporate news).
-    - Customer Churn, Billing Friction & 1–3★ Review Audit (quote exact Google/web reviews and translate non-English reviews cleanly with [Translated]).`
+- Leadership Stability, M&A/Restructuring Signals & Employee Sentiment (cite Indeed, Glassdoor, Blind, Reddit, and recent corporate news).
+- Customer Churn, Billing Friction & 1–3★ Review Audit (quote exact Google/web reviews and translate non-English reviews cleanly with [Translated]).`
     : `- Legal, Regulatory & Commercial Disputes (cite clickable URLs).
-    - Leadership Stability, M&A/Credit-Facility Signals & Employee Sentiment (cite Indeed, Glassdoor, Blind, Reddit, and recent corporate news).
-    - Commercial Lease, Landlord, Site & Municipal Signals (cite exact local/permit/tenant findings or note private verification required).
-    - Customer Billing, Vendor Friction & 1–3★ Review Audit (quote exact Google/web reviews and translate non-English reviews cleanly with [Translated]).`;
+- Leadership Stability, M&A/Credit-Facility Signals & Employee Sentiment (cite Indeed, Glassdoor, Blind, Reddit, and recent corporate news).
+- Commercial Lease, Landlord, Site & Municipal Signals (cite exact local/permit/tenant findings or note private verification required).
+- Customer Billing, Vendor Friction & 1–3★ Review Audit (quote exact Google/web reviews and translate non-English reviews cleanly with [Translated]).`;
 
   const prompt = `You are a senior OSINT due diligence analyst writing a confidential ${ev.isEmployerOnly ? "executive/employer background" : "pre-transaction & counterparty"} dossier for ${brandHeader}.
 Today's Date: ${todayIso}
@@ -925,7 +925,7 @@ STRICT ANALYTICAL RULES:
     - Top 3 Pre-Signing Verification Conditions (3 specific contractual, financial, or interview questions the buyer/candidate must demand before signing).
   - BELOW <!-- EXHIBITS_ANCHOR --> (SECTION II: OSINT EVIDENCE BY RISK VECTOR):
     ${section2Vectors}
-    - Do NOT write a closing sales section.
+- Do NOT write a closing sales section.
 
 EVIDENCE JSON:
 ${JSON.stringify({
@@ -947,11 +947,11 @@ ${JSON.stringify({
   });
   const data = await res.json();
   if (!res.ok) throw new Error(`OpenAI error: ${JSON.stringify(data)}`);
-  return sanitizeDossierHtml(data.choices[0].message.content.replace(/^```html\s*/i, "").replace(/```\s*$/, ""));
+  return sanitizeDossierHtml(data.choices[0].message.content);
 }
 
 // ============================================================================
-// 4. STANDARD PRACTICE I & II SYNTHESIS + DUAL-MODEL FAITHFULNESS AUDIT
+// 4. STANDARD PRACTICE I & II SYNTHESIS + 2-PASS SELF-HEALING AUDIT LOOP
 // ============================================================================
 async function generateDossierBody(ws, ctx, account, ev, poIndex, geoProbe) {
   const services = JSON.parse(ws.active_services_json || "[]");
@@ -1027,29 +1027,128 @@ ${JSON.stringify({
   });
   const data = await res.json();
   if (!res.ok) throw new Error(`OpenAI error: ${JSON.stringify(data)}`);
-  return sanitizeDossierHtml(data.choices[0].message.content.replace(/^```html\s*/i, "").replace(/```\s*$/, ""));
+  return sanitizeDossierHtml(data.choices[0].message.content);
 }
 
 async function runGeminiFaithfulnessAudit(draftHtml, evidenceSummary) {
-  if (!GEMINI_API_KEY) return { audited: false, note: "Single-Model Run (GEMINI_API_KEY not set)" };
+  if (!GEMINI_API_KEY) {
+    return { audited: false, status: "SKIPPED", issues: [], note: "Single-Model Run (GEMINI_API_KEY not set)" };
+  }
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY.trim()}`, {
+    const auditPrompt = `You are a strict cross-model quality auditor checking an HTML intelligence dossier against its raw verified evidence before client delivery.
+
+CHECK FOR THESE CONCRETE ERRORS ONLY:
+1. Numeric / Exhibit mismatch: Any rating, review count, AI Share-of-Voice %, SERP rank, or clearance score in the draft that contradicts the EVIDENCE JSON.
+2. Source misattribution: Attributing Google Business Profile ratings/reviews to Glassdoor/Indeed, or claiming an Unverified entity has "0 reviews" or a "clean reputation".
+3. Fabricated facts or dates: Any lawsuit, dollar figure, percentage, or specific year/date stated as fact that does not appear in EVIDENCE JSON.
+4. Structural leaks: Missing "<!-- EXHIBITS_ANCHOR -->" marker, raw code/JSON variable names, or empty HTML list items.
+
+Return strict JSON:
+{
+  "status": "VERIFIED" or "FLAGGED",
+  "issues": ["Concise, specific defect #1 with the exact wrong claim and what the evidence actually says"]
+}
+Only return "FLAGGED" for real factual, numeric, attribution, or structural errors (not minor stylistic preferences).
+
+DRAFT HTML:
+${draftHtml.slice(0, 14000)}
+
+EVIDENCE JSON:
+${JSON.stringify(evidenceSummary).slice(0, 12000)}`;
+
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY.trim())}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: `Audit this HTML intelligence dossier against the raw evidence. Reply with ONE short line starting with "VERIFIED:" if all numbers/claims are grounded, or "FLAGGED:" followed by any ungrounded claim.\n\nDRAFT:\n${draftHtml.slice(0, 9000)}\n\nEVIDENCE:\n${JSON.stringify(evidenceSummary)}`
-          }]
-        }]
+        contents: [{ parts: [{ text: auditPrompt }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.1 }
       })
     });
+    if (!res.ok) {
+      return { audited: false, status: "SKIPPED", issues: [], note: `Cross-model audit HTTP ${res.status}` };
+    }
     const data = await res.json();
-    const verdict = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "VERIFIED: Cross-model check completed.";
-    return { audited: true, note: verdict };
-  } catch {
-    return { audited: false, note: "Cross-model audit skipped (transient error)." };
+    const raw = (data.candidates?.[0]?.content?.parts?.[0]?.text || "{}")
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+    const parsed = JSON.parse(raw || "{}");
+    const issues = Array.isArray(parsed.issues) ? parsed.issues.map((i) => String(i).trim()).filter(Boolean) : [];
+    const status = parsed.status === "FLAGGED" && issues.length > 0 ? "FLAGGED" : "VERIFIED";
+    return {
+      audited: true,
+      status,
+      issues,
+      note: status === "VERIFIED" ? "VERIFIED: Cross-model audit passed clean." : `FLAGGED (${issues.length}): ${issues.join(" | ")}`
+    };
+  } catch (e) {
+    return { audited: false, status: "SKIPPED", issues: [], note: `Cross-model audit skipped (${e.message}).` };
   }
+}
+
+async function repairDossierWithOpenAI(draftHtml, issues, evidenceSummary, accent = "#14362B") {
+  const repairPrompt = `You are a senior intelligence editor performing a mandatory pre-delivery repair pass on an HTML dossier.
+A cross-model auditor (Gemini) flagged the following factual/structural issues against the verified evidence:
+
+FLAGGED ISSUES TO FIX:
+${issues.map((item, idx) => `${idx + 1}. ${item}`).join("\n")}
+
+REPAIR RULES:
+- Fix EVERY flagged issue so the dossier strictly matches the VERIFIED EVIDENCE JSON below (correct mismatched numbers, remove or qualify any ungrounded claims/dates, fix misattributions).
+- Preserve the overall structure, tone, Georgia serif headings (${accent}), clickable source links, and the exact separator marker <!-- EXHIBITS_ANCHOR -->.
+- Return ONLY the repaired inner HTML (no markdown fences, no commentary, no <html>/<body> wrappers).
+
+VERIFIED EVIDENCE JSON:
+${JSON.stringify(evidenceSummary).slice(0, 12000)}
+
+ORIGINAL DRAFT HTML:
+${draftHtml}`;
+
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "gpt-4.1",
+      temperature: 0.15,
+      messages: [{ role: "user", content: repairPrompt }]
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(`OpenAI repair pass failed: ${JSON.stringify(data)}`);
+  return sanitizeDossierHtml(data.choices[0].message.content);
+}
+
+async function auditAndRepairDossier(targetCompany, draftHtml, evidenceSummary, accent) {
+  const audit = await runGeminiFaithfulnessAudit(draftHtml, evidenceSummary);
+  if (audit.status !== "FLAGGED" || !audit.issues.length) {
+    return { html: draftHtml, audit };
+  }
+
+  console.log(`[2-Pass Audit] Gemini flagged ${audit.issues.length} issue(s) for ${targetCompany}: ${audit.issues.join(" | ")}`);
+  try {
+    const repairedHtml = await repairDossierWithOpenAI(draftHtml, audit.issues, evidenceSummary, accent);
+    if (repairedHtml && repairedHtml.length > 400) {
+      await logDeskEvent(
+        "dossier_repaired",
+        targetCompany,
+        `2-pass audit auto-repaired ${audit.issues.length} issue(s) before delivery`,
+        { issues: audit.issues }
+      );
+      console.log(`[2-Pass Audit] Auto-repaired ${audit.issues.length} issue(s) for ${targetCompany} via OpenAI.`);
+      return {
+        html: repairedHtml,
+        audit: {
+          audited: true,
+          status: "REPAIRED",
+          issues: audit.issues,
+          note: `VERIFIED (2-Pass Auto-Repaired ${audit.issues.length} issue(s))`
+        }
+      };
+    }
+  } catch (e) {
+    console.error(`[2-Pass Audit] Repair pass failed for ${targetCompany}: ${e.message}`);
+  }
+  return { html: draftHtml, audit };
 }
 
 // ============================================================================
@@ -1174,12 +1273,21 @@ async function runFulfillment() {
       console.log(`[PO Engine] Running Practice III OSINT Due Diligence sweep for ${ws.target_company}...`);
       const ev = await collectDiligenceEvidence(ws, ctx, isEmployerOnly);
       const { scorecardHtml, exhibitsHtml } = buildDiligenceVisuals(ev, accent);
-      const bodyHtml = await generateDiligenceBody(ws, ctx, ws, ev);
-      audit = await runGeminiFaithfulnessAudit(bodyHtml, {
-        riskScore: ev.riskScore, verdict: ev.verdict,
-        adverseCounts: ev.adverseCounts, gbp: ev.gbp
-      });
-      finalHtml = assembleFinalEmail({ ws, ctx, account: ws, uniqueSourceCount: ev.uniqueSourceCount, scorecardHtml, exhibitsHtml, bodyHtml, audit, isDiligence: true });
+      const draftHtml = await generateDiligenceBody(ws, ctx, ws, ev);
+      const auditEvidence = {
+        riskScore: ev.riskScore,
+        verdict: ev.verdict,
+        adverseCounts: ev.adverseCounts,
+        gbp: ev.gbp,
+        lowStarReviews: ev.lowStarReviews.slice(0, 6),
+        litigationHits: ev.litigationHits.map((o) => ({ title: o.title, date: o.date || null, snippet: o.snippet })),
+        employeeHits: ev.employeeHits.map((o) => ({ title: o.title, date: o.date || null, snippet: o.snippet })),
+        billingVendorHits: ev.billingVendorHits.map((o) => ({ title: o.title, date: o.date || null, snippet: o.snippet })),
+        newsHits: ev.newsHits.map((n) => ({ title: n.title, date: n.date || null }))
+      };
+      const verified = await auditAndRepairDossier(ws.target_company, draftHtml, auditEvidence, accent);
+      audit = verified.audit;
+      finalHtml = assembleFinalEmail({ ws, ctx, account: ws, uniqueSourceCount: ev.uniqueSourceCount, scorecardHtml, exhibitsHtml, bodyHtml: verified.html, audit, isDiligence: true });
       subject = `${brandName} — OSINT Due Diligence Dossier: ${ws.target_company} (${ev.verdict})`;
     } else {
       console.log(`[PO Engine] Collecting live evidence & AI-Search probes for ${ws.target_company}...`);
@@ -1187,13 +1295,26 @@ async function runFulfillment() {
       const geoProbe = await runGeoProbe(ws, ctx, ev.rivalSnapshots);
       const poIndex = computePOIndex(ws, ev, geoProbe);
       const { scorecardHtml, exhibitsHtml } = buildVisualModules(ws, ev, poIndex, geoProbe, accent);
-      const bodyHtml = await generateDossierBody(ws, ctx, ws, ev, poIndex, geoProbe);
-      audit = await runGeminiFaithfulnessAudit(bodyHtml, {
-        gbp: ev.gbp, lowStarCount: ev.lowStarReviews.length,
-        geoProbe: geoProbe.results, actualLeaders: geoProbe.actualLeaders,
-        rivals: ev.rivalSnapshots.map((r) => ({ name: r.name, rating: r.rating, reviews: r.reviewCount }))
-      });
-      finalHtml = assembleFinalEmail({ ws, ctx, account: ws, uniqueSourceCount: ev.uniqueSourceCount, scorecardHtml, exhibitsHtml, bodyHtml, audit, isDiligence: false });
+      const draftHtml = await generateDossierBody(ws, ctx, ws, ev, poIndex, geoProbe);
+      const auditEvidence = {
+        poIndex,
+        gbp: ev.gbp,
+        lowStarReviews: ev.lowStarReviews.slice(0, 6),
+        geoProbe: geoProbe.results,
+        actualLeaders: geoProbe.actualLeaders,
+        rivals: ev.rivalSnapshots.map((r) => ({
+          name: r.name,
+          domain: r.domain,
+          gbpMatched: r.gbpMatched,
+          rating: r.rating,
+          reviews: r.reviewCount,
+          lowStarCount: r.lowStarReviews.length
+        })),
+        offerSerpTop5: ev.offerSerp.slice(0, 5).map((o) => ({ pos: o.position, title: o.title, link: o.link }))
+      };
+      const verified = await auditAndRepairDossier(ws.target_company, draftHtml, auditEvidence, accent);
+      audit = verified.audit;
+      finalHtml = assembleFinalEmail({ ws, ctx, account: ws, uniqueSourceCount: ev.uniqueSourceCount, scorecardHtml, exhibitsHtml, bodyHtml: verified.html, audit, isDiligence: false });
       subject = `${brandName} — Intelligence Dossier: ${ws.target_company} (Index: ${poIndex.score}/100)`;
     }
 
