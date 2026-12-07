@@ -1,0 +1,82 @@
+[
+  {
+    "id": "press_bh_zoe",
+    "publication": "Boutique Hotelier",
+    "contact_name": "Zoe",
+    "role": "Managing Editor",
+    "email": "zoe.monk@itp.com",
+    "study_slug": "ai-search-visibility-boutique-hotels-london"
+  },
+  {
+    "id": "press_caterer_news",
+    "publication": "The Caterer",
+    "contact_name": "Editorial Desk",
+    "role": "News Desk",
+    "email": "news@thecaterer.com",
+    "study_slug": "ai-search-visibility-boutique-hotels-london"
+  },
+  {
+    "id": "press_hn_editorial",
+    "publication": "Hospitality Net",
+    "contact_name": "Editorial Team",
+    "role": "Editorial Desk",
+    "email": "info@hospitalitynet.org",
+    "study_slug": "ai-search-visibility-boutique-hotels-london"
+  },
+  {
+    "id": "press_ro_stefan",
+    "publication": "Restaurant Online",
+    "contact_name": "Stefan",
+    "role": "Editor",
+    "email": "Stefan.Chomka@wrbm.com",
+    "study_slug": "ai-search-visibility-boutique-hotels-london"
+  },
+  {
+    "id": "press_bh_eamonn",
+    "publication": "Boutique Hotelier",
+    "contact_name": "Eamonn",
+    "role": "Senior Editor",
+    "email": "eamonn.crowe@itp.com",
+    "study_slug": "ai-search-visibility-boutique-hotels-london"
+  },
+  {
+    "id": "press_diq_endeavor",
+    "publication": "DentistryIQ / Dental Economics",
+    "contact_name": "Editorial Desk",
+    "role": "Press Desk",
+    "email": "dentalpress@endeavorb2b.com",
+    "study_slug": "ai-search-gap-cosmetic-dentistry-austin"
+  },
+  {
+    "id": "press_drbicuspid",
+    "publication": "DrBicuspid.com",
+    "contact_name": "Editorial Team",
+    "role": "Editorial Desk",
+    "email": "editorial@drbicuspid.com",
+    "study_slug": "ai-search-gap-cosmetic-dentistry-austin"
+  },
+  {
+    "id": "press_dt_intl",
+    "publication": "Dental Tribune",
+    "contact_name": "Editorial Desk",
+    "role": "Editorial Team",
+    "email": "info@dental-tribune.com",
+    "study_slug": "ai-search-gap-cosmetic-dentistry-austin"
+  },
+  {
+    "id": "press_scbrain",
+    "publication": "SupplyChainBrain",
+    "contact_name": "Robert & Helen",
+    "role": "Editors",
+    "email": "editors@supplychainbrain.com",
+    "study_slug": "b2b-3pl-wms-ai-citation-benchmark-us"
+  },
+  {
+    "id": "press_inboundlog",
+    "publication": "Inbound Logistics",
+    "contact_name": "Editorial Desk",
+    "role": "Editorial Team",
+    "email": "editorial@inboundlogistics.com",
+    "study_slug": "b2b-3pl-wms-ai-citation-benchmark-us"
+  }
+]
