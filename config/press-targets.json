@@ -2,81 +2,190 @@
   {
     "id": "press_bh_zoe",
     "publication": "Boutique Hotelier",
+    "region": "UK",
     "contact_name": "Zoe",
     "role": "Managing Editor",
     "email": "zoe.monk@itp.com",
-    "study_slug": "ai-search-visibility-boutique-hotels-london"
-  },
-  {
-    "id": "press_caterer_news",
-    "publication": "The Caterer",
-    "contact_name": "Editorial Desk",
-    "role": "News Desk",
-    "email": "news@thecaterer.com",
-    "study_slug": "ai-search-visibility-boutique-hotels-london"
-  },
-  {
-    "id": "press_hn_editorial",
-    "publication": "Hospitality Net",
-    "contact_name": "Editorial Team",
-    "role": "Editorial Desk",
-    "email": "info@hospitalitynet.org",
-    "study_slug": "ai-search-visibility-boutique-hotels-london"
-  },
-  {
-    "id": "press_ro_stefan",
-    "publication": "Restaurant Online",
-    "contact_name": "Stefan",
-    "role": "Editor",
-    "email": "Stefan.Chomka@wrbm.com",
-    "study_slug": "ai-search-visibility-boutique-hotels-london"
+    "beats": ["hospitality"]
   },
   {
     "id": "press_bh_eamonn",
     "publication": "Boutique Hotelier",
+    "region": "UK",
     "contact_name": "Eamonn",
     "role": "Senior Editor",
     "email": "eamonn.crowe@itp.com",
-    "study_slug": "ai-search-visibility-boutique-hotels-london"
+    "beats": ["hospitality"]
+  },
+  {
+    "id": "press_caterer_news",
+    "publication": "The Caterer",
+    "region": "UK",
+    "contact_name": "Editorial Desk",
+    "role": "News Desk",
+    "email": "news@thecaterer.com",
+    "beats": ["hospitality"]
+  },
+  {
+    "id": "press_ro_stefan",
+    "publication": "Restaurant Online",
+    "region": "UK",
+    "contact_name": "Stefan",
+    "role": "Editor",
+    "email": "Stefan.Chomka@wrbm.com",
+    "beats": ["hospitality"]
+  },
+  {
+    "id": "press_hn_editorial",
+    "publication": "Hospitality Net",
+    "region": "Global",
+    "contact_name": "Editorial Team",
+    "role": "Editorial Desk",
+    "email": "info@hospitalitynet.org",
+    "beats": ["hospitality"]
+  },
+  {
+    "id": "press_hosp_au_annabelle",
+    "publication": "Hospitality Magazine Australia",
+    "region": "Australia",
+    "contact_name": "Annabelle",
+    "role": "Editor",
+    "email": "acloros@intermedia.com.au",
+    "beats": ["hospitality"]
   },
   {
     "id": "press_diq_endeavor",
     "publication": "DentistryIQ / Dental Economics",
+    "region": "US",
     "contact_name": "Editorial Desk",
     "role": "Press Desk",
     "email": "dentalpress@endeavorb2b.com",
-    "study_slug": "ai-search-gap-cosmetic-dentistry-austin"
+    "beats": ["dental"]
   },
   {
     "id": "press_drbicuspid",
     "publication": "DrBicuspid.com",
+    "region": "US",
     "contact_name": "Editorial Team",
     "role": "Editorial Desk",
     "email": "editorial@drbicuspid.com",
-    "study_slug": "ai-search-gap-cosmetic-dentistry-austin"
+    "beats": ["dental"]
   },
   {
     "id": "press_dt_intl",
-    "publication": "Dental Tribune",
+    "publication": "Dental Tribune International",
+    "region": "Global",
     "contact_name": "Editorial Desk",
     "role": "Editorial Team",
     "email": "info@dental-tribune.com",
-    "study_slug": "ai-search-gap-cosmetic-dentistry-austin"
+    "beats": ["dental"]
+  },
+  {
+    "id": "press_pb_au_hannah",
+    "publication": "Professional Beauty Australia",
+    "region": "Australia",
+    "contact_name": "Hannah",
+    "role": "Editor-in-Chief",
+    "email": "hgay@intermedia.com.au",
+    "beats": ["aesthetics"]
+  },
+  {
+    "id": "press_pb_au_desk",
+    "publication": "Professional Beauty Australia",
+    "region": "Australia",
+    "contact_name": "Editorial Team",
+    "role": "Editorial Desk",
+    "email": "info@professionalbeauty.com.au",
+    "beats": ["aesthetics"]
   },
   {
     "id": "press_scbrain",
     "publication": "SupplyChainBrain",
+    "region": "US",
     "contact_name": "Robert & Helen",
     "role": "Editors",
     "email": "editors@supplychainbrain.com",
-    "study_slug": "b2b-3pl-wms-ai-citation-benchmark-us"
+    "beats": ["logistics"]
   },
   {
     "id": "press_inboundlog",
     "publication": "Inbound Logistics",
+    "region": "US",
     "contact_name": "Editorial Desk",
     "role": "Editorial Team",
     "email": "editorial@inboundlogistics.com",
-    "study_slug": "b2b-3pl-wms-ai-citation-benchmark-us"
+    "beats": ["logistics"]
+  },
+  {
+    "id": "press_legaltech_news",
+    "publication": "LegalTech News",
+    "region": "US",
+    "contact_name": "Editorial Desk",
+    "role": "Editor",
+    "email": "editor@legaltech.news",
+    "beats": ["legal_tech"]
+  },
+  {
+    "id": "press_abovethelaw",
+    "publication": "Above the Law",
+    "region": "US",
+    "contact_name": "Editorial Team",
+    "role": "Editorial Desk",
+    "email": "tips@abovethelaw.com",
+    "beats": ["legal_tech"]
+  },
+  {
+    "id": "press_contractingbiz",
+    "publication": "Contracting Business",
+    "region": "US",
+    "contact_name": "Nicole",
+    "role": "Head of Content",
+    "email": "nkrawcke@endeavorb2b.com",
+    "beats": ["commercial_trades"]
+  },
+  {
+    "id": "press_contractormag",
+    "publication": "CONTRACTOR Magazine",
+    "region": "US",
+    "contact_name": "Steve",
+    "role": "Editor-in-Chief",
+    "email": "sspaulding@endeavorb2b.com",
+    "beats": ["commercial_trades"]
+  },
+  {
+    "id": "press_thedrum_emea",
+    "publication": "The Drum (EMEA)",
+    "region": "UK / EMEA",
+    "contact_name": "Editorial Desk",
+    "role": "EMEA Editorial",
+    "email": "editorial@thedrum.com",
+    "beats": ["agency_trade"]
+  },
+  {
+    "id": "press_thedrum_us",
+    "publication": "The Drum (US)",
+    "region": "US",
+    "contact_name": "Editorial Desk",
+    "role": "US Editorial",
+    "email": "us.editorial@thedrum.com",
+    "beats": ["agency_trade"]
+  },
+  {
+    "id": "press_thedrum_apac",
+    "publication": "The Drum (APAC)",
+    "region": "APAC",
+    "contact_name": "Editorial Desk",
+    "role": "APAC Editorial",
+    "email": "apac.editorial@thedrum.com",
+    "beats": ["agency_trade"]
+  },
+  {
+    "id": "press_adweek",
+    "publication": "Adweek",
+    "region": "US",
+    "contact_name": "Editorial Desk",
+    "role": "Editorial Team",
+    "email": "editorial@adweek.com",
+    "beats": ["agency_trade"]
   }
 ]
