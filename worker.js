@@ -2,7 +2,7 @@
 // PREFERRED OUTCOMES // INTELLIGENCE DESK — CLOUDFLARE WORKER
 // Dynamic Stripe Pricing + 35% Multi-Location + White-Label Isolation
 // + Self-Serve Multi-Seat & Seat-Limit Upsells + 21-Day Pilot + Partner ?ref=
-// + Gmail Inbound Bridge + Briefing Inquiries + 1-Tap Phone Approve
+// + Gmail Inbound Bridge + Auto-Send Briefing Inquiries + /desk/ API
 // ============================================================================
 
 const OUTREACH_FROM = "Preferred Outcomes Desk <desk@preferredoutcomesdesk.com>";
@@ -152,7 +152,6 @@ async function handleBriefingInquiry(request, env) {
     }
 
     const siteUrl = env.SITE_URL || "https://preferredoutcomes.org";
-    const ownerEmail = (env.OWNER_EMAIL || "desk@preferredoutcomesdesk.com").trim();
     const replyId = crypto.randomUUID();
     const approvalToken = crypto.randomUUID();
     const isPress = /press|dataset/i.test(inquiryType);
@@ -205,33 +204,31 @@ ${summaryBlock}`;
       recommendedSku
     ).run().catch(() => {});
 
-    // 2. Store in inbound_replies so it appears in /desk/ and supports 1-Tap Approve
+    // 2. Standard Scorecard / Pilot / Execution inquiries -> AUTO-SEND immediately (zero manual approval)
+    if (!isPress) {
+      await sendResendPlainText(env, {
+        from: OUTREACH_FROM,
+        to: email,
+        subject,
+        text: draftedReply
+      });
+      await env.DB.prepare(
+        `INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'sent')`
+      ).bind(replyId, email, subject, summaryBlock, intent, draftedReply, approvalToken).run();
+
+      await logDeskEvent(env.DB, "briefing_inquiry_auto_sent", companyOrUrl, `Auto-replied to ${inquiryType} from ${name} (${email})`);
+      return jsonResponse({ ok: true, mode: "auto_sent" });
+    }
+
+    // 3. Press / Custom Dataset inquiries -> Queue cleanly in /desk/ (and future My Babysitter dashboard)
     await env.DB.prepare(
       `INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending_approval')`
     ).bind(replyId, email, subject, summaryBlock, intent, draftedReply, approvalToken).run();
 
-    await logDeskEvent(env.DB, "briefing_inquiry", companyOrUrl, `${inquiryType} from ${name} (${email}) via /briefings/${briefingSlug}/`);
-
-    // 3. Send 1-Tap Phone Approval email to OWNER_EMAIL
-    const approveUrl = `${siteUrl}/api/approve?token=${encodeURIComponent(approvalToken)}`;
-    const deskUrl = `${siteUrl}/desk/`;
-    await sendResendEmail(env, {
-      to: ownerEmail,
-      subject: `[BRIEFING INQUIRY: ${inquiryType}] ${companyOrUrl} (${name})`,
-      html: `<div style="font-family:-apple-system,BlinkMacSystemFont,Inter,sans-serif;max-width:600px;color:#141413;">
-        <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#14362B;font-weight:700;">PREFERRED OUTCOMES // BRIEFING INQUIRY (${escapeHtml(inquiryType)})</div>
-        <div style="background:#F6F5F0;border-left:3px solid #14362B;padding:12px;font-size:13px;white-space:pre-wrap;margin:14px 0;">${escapeHtml(summaryBlock)}</div>
-        <div style="font-size:12px;font-weight:700;color:#14362B;margin-bottom:6px;">PROPOSED DRAFT:</div>
-        <div style="background:#FFFFFF;border:1px solid #D8D4C8;padding:12px;font-size:13px;white-space:pre-wrap;margin-bottom:18px;">${escapeHtml(draftedReply)}</div>
-        <p>
-          <a href="${approveUrl}" style="display:inline-block;background:#14362B;color:#FAF9F6;padding:11px 18px;text-decoration:none;font-weight:600;font-size:13px;margin-right:10px;">1-Tap Approve &amp; Send &rarr;</a>
-          <a href="${deskUrl}" style="display:inline-block;background:#EAE6DA;color:#14362B;padding:11px 16px;text-decoration:none;font-weight:600;font-size:13px;">Edit / Re-Draft in Desk</a>
-        </p>
-      </div>`
-    });
-
-    return jsonResponse({ ok: true });
+    await logDeskEvent(env.DB, "press_inquiry_pending", companyOrUrl, `Press / Dataset inquiry from ${name} (${email}) queued in /desk/`);
+    return jsonResponse({ ok: true, mode: "queued_for_desk" });
   } catch (e) {
     return jsonResponse({ error: "Inquiry submission failed." }, 500);
   }
@@ -256,14 +253,14 @@ ${bodyText}`;
   const draftedReply = (aiRes.draft || "").trim();
   const replyId = crypto.randomUUID();
   const approvalToken = crypto.randomUUID();
-  const siteUrl = env.SITE_URL || "https://preferredoutcomes.org";
-  const ownerEmail = (env.OWNER_EMAIL || "desk@preferredoutcomes.org").trim();
 
-  if (intent === "UNSUBSCRIBE") {
-    await env.DB.prepare(`UPDATE outreach_prospects SET outreach_status='unsubscribed', reply_sentiment='unsubscribe' WHERE contact_email=?`)
-      .bind(fromEmail).run().catch(() => {});
+  if (intent === "UNSUBSCRIBE" || intent === "NOT_NOW") {
+    const newStatus = intent === "UNSUBSCRIBE" ? "unsubscribed" : "not_now";
+    await env.DB.prepare(`UPDATE outreach_prospects SET outreach_status=?, reply_sentiment=? WHERE contact_email=?`)
+      .bind(newStatus, intent.toLowerCase(), fromEmail).run().catch(() => {});
     await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'suppressed')`)
       .bind(replyId, fromEmail, subject, bodyText, intent, "", approvalToken).run();
+    await logDeskEvent(env.DB, "contact_suppressed", fromEmail, `Auto-suppressed ${fromEmail} (${intent})`);
     return;
   }
 
@@ -283,29 +280,10 @@ ${bodyText}`;
     return;
   }
 
+  // Queue for /desk/ (and future My Babysitter dashboard) without cluttering email
   await env.DB.prepare(`INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status) VALUES (?,?,?,?,?,?,?,'pending_approval')`)
     .bind(replyId, fromEmail, subject, bodyText, intent, draftedReply, approvalToken).run();
-  await logDeskEvent(env.DB, "reply_pending", fromEmail, `New ${intent} reply from ${fromEmail} awaiting approval`);
-
-  const approveUrl = `${siteUrl}/api/approve?token=${encodeURIComponent(approvalToken)}`;
-  const deskUrl = `${siteUrl}/desk/`;
-  await sendResendEmail(env, {
-    to: ownerEmail,
-    subject: `[${intent}] Reply from ${fromEmail}`,
-    html: `
-      <div style="font-family:-apple-system,BlinkMacSystemFont,Inter,sans-serif;max-width:600px;color:#141413;">
-        <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#14362B;font-weight:700;">PREFERRED OUTCOMES // INBOUND REPLY (${intent})</div>
-        <p style="font-size:13px;color:#555;"><strong>From:</strong> ${escapeHtml(fromEmail)}<br/><strong>Subject:</strong> ${escapeHtml(subject)}</p>
-        <div style="background:#F6F5F0;border-left:3px solid #14362B;padding:12px;font-size:13px;white-space:pre-wrap;margin-bottom:16px;">${escapeHtml(bodyText)}</div>
-        <div style="font-size:12px;font-weight:700;color:#14362B;margin-bottom:6px;">PROPOSED AI DRAFT:</div>
-        <div style="background:#FFFFFF;border:1px solid #D8D4C8;padding:12px;font-size:13px;white-space:pre-wrap;margin-bottom:18px;">${escapeHtml(draftedReply || "(No draft generated — open Desk to reply manually)")}</div>
-        <p>
-          <a href="${approveUrl}" style="display:inline-block;background:#14362B;color:#FAF9F6;padding:11px 18px;text-decoration:none;font-weight:600;font-size:13px;margin-right:10px;">1-Tap Approve &amp; Send &rarr;</a>
-          <a href="${deskUrl}" style="display:inline-block;background:#EAE6DA;color:#14362B;padding:11px 16px;text-decoration:none;font-weight:600;font-size:13px;">Edit / Re-Draft in Desk</a>
-        </p>
-      </div>
-    `
-  });
+  await logDeskEvent(env.DB, "reply_pending", fromEmail, `New ${intent} reply from ${fromEmail} queued in /desk/`);
 }
 
 async function handleOneTapApprove(url, env) {
@@ -570,11 +548,6 @@ async function handleStripeWebhook(request, env) {
         `).bind(newSeatLimit, JSON.stringify(mergedServices), existingAcc.account_id).run();
 
         await logDeskEvent(env.DB, "seat_upgrade", existingAcc.company_name || email, `Expanded seats to ${newSeatLimit} via ${services.join(", ")}`);
-        await sendResendEmail(env, {
-          to: env.OWNER_EMAIL || "desk@preferredoutcomes.org",
-          subject: `Seat Expansion Unlocked — ${existingAcc.company_name || email}`,
-          html: `<p><strong>${escapeHtml(existingAcc.company_name || email)}</strong> upgraded via self-serve portal (${escapeHtml(services.join(", "))}).<br>New seat limit: <strong>${newSeatLimit}</strong>.</p>`
-        });
       }
       return new Response("OK", { status: 200 });
     }
@@ -834,11 +807,7 @@ async function handleSubmitOnboard(request, env) {
     await env.DB.prepare(`UPDATE accounts SET onboarding_completed = ? WHERE account_id = ?`)
       .bind(isNowFull ? 1 : 0, account.account_id).run();
 
-    await sendResendEmail(env, {
-      to: env.OWNER_EMAIL || "desk@preferredoutcomes.org",
-      subject: `Workspace Activated — ${account.account_type.toUpperCase()} (${totalNowUsed}/${account.seat_limit} seats)`,
-      html: `<p>Account <strong>${escapeHtml(account.contact_email)}</strong> activated ${allowedWorkspaces.length} new isolated workspace(s) (${totalNowUsed} of ${account.seat_limit} seats used). Partner ref: <strong>${escapeHtml(finalRef || "direct")}</strong>.</p>`
-    });
+    await logDeskEvent(env.DB, "workspace_activated", account.contact_email, `Activated ${allowedWorkspaces.length} workspace(s) (${totalNowUsed}/${account.seat_limit} seats)`);
 
     return jsonResponse({
       ok: true,
@@ -912,12 +881,6 @@ async function handlePilotOnboard(request, env) {
     `).bind(pilotId, workspaceId, cleanEmail, cleanAgency, (ws.target_company || "").trim()).run();
 
     await logDeskEvent(env.DB, "pilot_started", cleanAgency, `21-Day Pilot activated for ${ws.target_company} (ref: ${cleanRef || "direct"})`);
-
-    await sendResendEmail(env, {
-      to: env.OWNER_EMAIL || "desk@preferredoutcomes.org",
-      subject: `21-Day Pilot Activated — ${cleanAgency}`,
-      html: `<p><strong>Agency:</strong> ${escapeHtml(cleanAgency)} (${escapeHtml(cleanEmail)})<br><strong>Client Target:</strong> ${escapeHtml(ws.target_company)}<br><strong>Partner Ref:</strong> ${escapeHtml(cleanRef || "direct")}</p>`
-    });
 
     return jsonResponse({ ok: true, pilot_id: pilotId, workspaces_created: 1 });
   } catch (err) {
