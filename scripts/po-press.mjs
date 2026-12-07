@@ -1,9 +1,8 @@
 // ============================================================================
-// PREFERRED OUTCOMES // PRESS & TRADE JOURNAL OUTREACH RUNNER
-// - Matches verified editorial desks in config/press-targets.json to live
-//   Benchmark Studies in briefings/manifest.json.
-// - Sends 3-4 concise, zero-hype data notes per day (no double-pitching).
-// - Tracks sent history in config/press-sent.json + logs to D1 dashboard_events.
+// PREFERRED OUTCOMES // CONTINUOUS PRESS & TRADE JOURNAL OUTREACH ENGINE
+// - Warmup-Gated (2026-12-14) + Holiday Hold + Weekday Schedule
+// - Beat-Based Continuous Matching (Auto-picks up new Tue/Thu Benchmark Studies)
+// - 30-Day Per-Editor Cooldown + 1-Per-Outlet/Day + Automatic D1 Opt-Out Guard
 // ============================================================================
 
 import fs from "fs";
@@ -21,15 +20,43 @@ const {
 const SITE_URL = "https://preferredoutcomes.org";
 const PRESS_FROM = "Preferred Outcomes Desk <desk@preferredoutcomesdesk.com>";
 
+// Aligns with your cold-outreach warmup & holiday calendar
+const PRESS_START_DATE = "2026-12-14";
+const HOLIDAY_PAUSE_START = "2026-12-19";
+const PHASE_B_START_DATE = "2027-01-05";
+const EDITOR_COOLDOWN_DAYS = 30;
+
 const ROOT = process.cwd();
 const MANIFEST_PATH = path.join(ROOT, "briefings", "manifest.json");
 const TARGETS_PATH = path.join(ROOT, "config", "press-targets.json");
 const SENT_LOG_PATH = path.join(ROOT, "config", "press-sent.json");
 
-async function logDeskEvent(entityName, summary) {
-  if (!CF_ACCOUNT_ID || !CF_D1_DATABASE_ID || !CF_API_TOKEN) return;
+function getCalendarState(now = new Date()) {
+  const iso = now.toISOString().slice(0, 10);
+  const day = now.getUTCDay();
+  if (iso < PRESS_START_DATE) return { active: false, reason: `warmup_gate (unlocks ${PRESS_START_DATE})` };
+  if (iso >= HOLIDAY_PAUSE_START && iso < PHASE_B_START_DATE) return { active: false, reason: `holiday_hold (resumes ${PHASE_B_START_DATE})` };
+  if (day === 0 || day === 6) return { active: false, reason: "weekend_rest" };
+  return { active: true, reason: "live_window" };
+}
+
+function inferStudyBeats(study) {
+  const hay = `${study.slug || ""} ${study.title || ""} ${study.category || ""} ${study.market || ""}`.toLowerCase();
+  const beats = [];
+  if (/(hotel|hospitality|venue|restaurant|rooftop)/.test(hay)) beats.push("hospitality");
+  if (/(dentist|dentistry|veneer|implant)/.test(hay)) beats.push("dental");
+  if (/(dermatology|medspa|aesthetic|laser|injectable)/.test(hay)) beats.push("aesthetics");
+  if (/(3pl|wms|warehouse|logistics|supply chain|freight)/.test(hay)) beats.push("logistics");
+  if (/(legal|law firm|practice management)/.test(hay)) beats.push("legal_tech");
+  if (/(hvac|roofing|contractor|commercial lease)/.test(hay)) beats.push("commercial_trades");
+  if (/(white-label|agency|agencies|retainer)/.test(hay)) beats.push("agency_trade");
+  return beats;
+}
+
+async function d1Query(sql, params = []) {
+  if (!CF_ACCOUNT_ID || !CF_D1_DATABASE_ID || !CF_API_TOKEN) return [];
   try {
-    await fetch(
+    const res = await fetch(
       `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/d1/database/${CF_D1_DATABASE_ID}/query`,
       {
         method: "POST",
@@ -37,13 +64,35 @@ async function logDeskEvent(entityName, summary) {
           Authorization: `Bearer ${CF_API_TOKEN}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({
-          sql: "INSERT INTO dashboard_events (event_id, event_type, entity_name, summary) VALUES (?, 'press_pitch_sent', ?, ?)",
-          params: [crypto.randomUUID(), entityName, summary]
-        })
+        body: JSON.stringify({ sql, params })
       }
     );
-  } catch {}
+    const data = await res.json();
+    return data?.result?.[0]?.results || [];
+  } catch {
+    return [];
+  }
+}
+
+async function getSuppressedEmails() {
+  const suppressed = new Set();
+  const rows1 = await d1Query(
+    `SELECT DISTINCT lower(from_email) as email FROM inbound_replies WHERE status = 'suppressed' OR intent IN ('UNSUBSCRIBE', 'NOT_NOW')`
+  );
+  const rows2 = await d1Query(
+    `SELECT DISTINCT lower(contact_email) as email FROM outreach_prospects WHERE outreach_status IN ('unsubscribed', 'not_now')`
+  );
+  for (const r of [...rows1, ...rows2]) {
+    if (r?.email) suppressed.add(r.email.trim().toLowerCase());
+  }
+  return suppressed;
+}
+
+async function logDeskEvent(eventType, entityName, summary) {
+  await d1Query(
+    `INSERT INTO dashboard_events (event_id, event_type, entity_name, summary) VALUES (?, ?, ?, ?)`,
+    [crypto.randomUUID(), eventType, entityName, summary]
+  );
 }
 
 async function draftEditorialNote(target, study) {
@@ -54,8 +103,8 @@ async function draftEditorialNote(target, study) {
 
   if (!OPENAI_API_KEY) {
     return {
-      subject: `Data note: ${study.market} benchmark (${study.category})`,
-      body: `${greeting}\n\nWe just published a live 12-prompt discovery benchmark covering ${study.market} (${study.title}).\n\nKey finding: ${study.headlineStat || study.summary}\n\nFull study and chart (free to cite with attribution to Preferred Outcomes):\n${studyUrl}\n\nHappy to share a custom cut or brief commentary if you cover this beat.\n\nPreferred Outcomes Desk`
+      subject: `Data note: ${study.market} benchmark`,
+      body: `${greeting}\n\nWe just published a live discovery benchmark covering ${study.market} (${study.title}).\n\nKey finding: ${study.headlineStat || study.summary}\n\nFull study and chart (free to cite with attribution to Preferred Outcomes):\n${studyUrl}\n\nHappy to share a custom cut or brief commentary if you cover this beat.\n\nPreferred Outcomes Desk`
     };
   }
 
@@ -70,7 +119,7 @@ STRICT RULES:
 6. Subject line: understated, factual, 6-10 words (no clickbait, no ALL CAPS).
 7. Return strict JSON: {"subject":"...", "body":"..."}
 
-TARGET: ${target.publication} (${target.role})
+TARGET: ${target.publication} (${target.role}, ${target.region || "Global"})
 STUDY JSON:
 ${JSON.stringify({
   title: study.title,
@@ -125,6 +174,12 @@ async function main() {
   const mode = (process.argv[2] || process.env.PRESS_MODE || "dry_run").toLowerCase();
   const dailyCap = Math.max(1, Math.min(10, parseInt(process.argv[3] || process.env.PRESS_DAILY_CAP || "4", 10)));
 
+  const cal = getCalendarState();
+  if (mode === "live" && !cal.active) {
+    console.log(`[PO Press] Live sending paused (${cal.reason}). Run with mode=dry_run to preview drafts anytime.`);
+    return;
+  }
+
   if (!fs.existsSync(MANIFEST_PATH)) throw new Error("Missing briefings/manifest.json.");
   if (!fs.existsSync(TARGETS_PATH)) throw new Error("Missing config/press-targets.json.");
 
@@ -134,37 +189,62 @@ async function main() {
     ? JSON.parse(fs.readFileSync(SENT_LOG_PATH, "utf8"))
     : [];
 
-  const studyMap = new Map(manifest.map((m) => [m.slug, m]));
-  const sentKeys = new Set(sentLog.map((s) => `${s.email.toLowerCase()}::${s.study_slug}`));
+  const suppressedEmails = await getSuppressedEmails();
+  const sentPairs = new Set(sentLog.map((s) => `${String(s.email).toLowerCase()}::${s.study_slug}`));
+  const lastContactByEmail = new Map();
+  for (const s of sentLog) {
+    const em = String(s.email || "").toLowerCase();
+    const ts = Date.parse(s.sent_at || "") || 0;
+    if (ts > (lastContactByEmail.get(em) || 0)) lastContactByEmail.set(em, ts);
+  }
 
-  // Pick up to dailyCap unsent targets whose study is actually live in manifest.json
-  // Rotate across publications so we don't hit two editors at the same outlet on the same day
+  // Only pitch Benchmark Studies + high-signal Agency Playbook (newest first)
+  const pitchableStudies = manifest
+    .filter((m) => m.category === "Benchmark Study" || m.slug === "white-label-client-intelligence-agency-retention-playbook")
+    .map((m) => ({ ...m, beats: inferStudyBeats(m) }))
+    .filter((m) => m.beats.length > 0);
+
+  const nowMs = Date.now();
+  const cooldownMs = EDITOR_COOLDOWN_DAYS * 86400 * 1000;
   const queued = [];
   const usedPublicationsToday = new Set();
 
   for (const t of targets) {
     if (queued.length >= dailyCap) break;
-    if (!t.email || !t.study_slug) continue;
-    if (!studyMap.has(t.study_slug)) continue;
-    const key = `${t.email.toLowerCase()}::${t.study_slug}`;
-    if (sentKeys.has(key)) continue;
+    const email = String(t.email || "").trim().toLowerCase();
+    if (!email || !Array.isArray(t.beats) || !t.beats.length) continue;
+
+    if (suppressedEmails.has(email)) {
+      console.log(`[PO Press] Auto-skipped suppressed contact: ${email}`);
+      continue;
+    }
+
+    const lastSent = lastContactByEmail.get(email) || 0;
+    if (lastSent && (nowMs - lastSent) < cooldownMs) continue;
+
     const pubKey = String(t.publication || "").toLowerCase();
     if (usedPublicationsToday.has(pubKey)) continue;
 
-    queued.push({ target: t, study: studyMap.get(t.study_slug) });
+    const matchingStudy = pitchableStudies.find(
+      (s) => s.beats.some((b) => t.beats.includes(b)) && !sentPairs.has(`${email}::${s.slug}`)
+    );
+    if (!matchingStudy) continue;
+
+    queued.push({ target: t, study: matchingStudy });
     usedPublicationsToday.add(pubKey);
   }
 
-  console.log(`[PO Press] Mode: ${mode} | Cap: ${dailyCap} | Eligible today: ${queued.length}`);
+  console.log(`[PO Press] Mode: ${mode} | Calendar: ${cal.reason} | Cap: ${dailyCap} | Eligible: ${queued.length}`);
   if (!queued.length) {
-    console.log("[PO Press] Nothing to send today (all matched targets already pitched or studies not yet published).");
+    console.log("[PO Press] Queue clear — all beat-matched editors are either within 30-day cooldown or already pitched on current studies.");
     return;
   }
 
   for (const { target, study } of queued) {
     const draft = await draftEditorialNote(target, study);
     console.log("------------------------------------------------------------");
-    console.log(`TO:      ${target.publication} <${target.email}>`);
+    console.log(`TO:      ${target.publication} (${target.region || "Global"}) <${target.email}>`);
+    console.log(`STUDY:   ${study.slug}`);
     console.log(`SUBJECT: ${draft.subject}`);
     console.log(`BODY:\n${draft.body}`);
 
@@ -179,7 +259,7 @@ async function main() {
           subject: draft.subject,
           sent_at: new Date().toISOString()
         });
-        await logDeskEvent(target.publication, `Sent press data note to ${target.email} (${study.slug})`);
+        await logDeskEvent("press_pitch_sent", target.publication, `Sent press data note to ${target.email} (${study.slug})`);
         console.log(`[PO Press] SENT -> ${target.email}`);
       } catch (e) {
         console.error(`[PO Press] FAILED -> ${target.email}: ${e.message}`);
