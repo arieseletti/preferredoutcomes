@@ -1,0 +1,54 @@
+name: PO Briefings & Benchmark Publisher
+
+on:
+  schedule:
+    # Twice weekly (Tue & Thu at 13:00 UTC / 8:00 AM EST) — steady authority drip
+    - cron: '0 13 * * 2,4'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'seed (initial 10 briefings) or drip (1 next queued briefing)'
+        required: true
+        default: 'seed'
+        type: choice
+        options:
+          - seed
+          - drip
+
+permissions:
+  contents: write
+
+concurrency:
+  group: po-briefings-run
+  cancel-in-progress: false
+
+jobs:
+  publish-briefings:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generate Briefings & Update Sitemap
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          BRIEFING_MODE: ${{ github.event.inputs.mode || 'drip' }}
+        run: node scripts/po-briefings.mjs "$BRIEFING_MODE"
+
+      - name: Commit & Push Published Briefings
+        run: |
+          git config user.name "PO Briefings Bot"
+          git config user.email "bot@preferredoutcomes.org"
+          git add briefings/ sitemap.xml
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish PO briefings and update sitemap.xml"
+            git push origin main
+          else
+            echo "No new briefings to commit."
+          fi
