@@ -1,1 +1,112 @@
-[]
+[
+  {
+    "slug": "executive-offer-diligence-reading-public-turnover-signals",
+    "title": "Executive Offer Diligence: How Senior Hires Audit Post-Acquisition Restructuring, Leadership Turnover, and Customer Churn",
+    "category": "Due Diligence",
+    "market": "Global",
+    "date": "2026-12-07",
+    "readTime": "3 min",
+    "headlineStat": "Desk Threshold: >20% C-suite churn in 18 months triggers red-flag review.",
+    "summary": "Senior executive candidates now routinely audit post-acquisition restructuring, leadership turnover, and customer churn before accepting offers. This briefing details the operational diligence playbook for vetting employer stability.",
+    "recommendedSku": "svc-employer-diligence"
+  },
+  {
+    "slug": "tracking-competitor-pricing-shifts-without-enterprise-bloat",
+    "title": "Tracking Competitor Pricing Shifts, Feature Velocity, and Hiring Signals Without a $40,000 Enterprise Software Stack",
+    "category": "Competitive Intel",
+    "market": "Global",
+    "date": "2026-12-07",
+    "readTime": "3 min",
+    "headlineStat": "Desk Threshold: 72-hour lag is actionable for B2B pricing shifts.",
+    "summary": "Operators can track B2B competitor pricing, feature launches, and hiring signals using targeted public-source audits—without enterprise spend or legal risk.",
+    "recommendedSku": "svc-weekly-brief"
+  },
+  {
+    "slug": "commercial-lease-and-vendor-due-diligence-red-flags",
+    "title": "Before You Sign a 3-Year Vendor or Commercial Lease: Auditing Billing Disputes, Liens, and Municipal Signals",
+    "category": "Due Diligence",
+    "market": "North America",
+    "date": "2026-12-07",
+    "readTime": "3 min",
+    "headlineStat": "Desk Threshold: Flag any unresolved lien or billing dispute >$5,000.",
+    "summary": "Operators must audit billing disputes, liens, and municipal signals before signing multi-year vendor or site leases to avoid hidden liabilities and operational delays.",
+    "recommendedSku": "svc-target-osint"
+  },
+  {
+    "slug": "pre-acquisition-osint-checklist-mid-market-buyers",
+    "title": "The Pre-LOI OSINT Due Diligence Checklist: 5 Public-Record Signals That Surface Before Formal Data Rooms Open",
+    "category": "Due Diligence",
+    "market": "North America & UK",
+    "date": "2026-12-07",
+    "readTime": "3 min",
+    "headlineStat": "Desk Threshold: 3+ unresolved public-record discrepancies = automatic red-flag review.",
+    "summary": "Five public-record OSINT signals can surface critical acquisition risks before formal data rooms open, enabling operators to triage targets and vendors with institutional discipline.",
+    "recommendedSku": "svc-target-osint"
+  },
+  {
+    "slug": "low-star-review-clusters-as-competitive-acquisition-wedges",
+    "title": "Weaponizing Verified 1–3★ Rival Review Clusters: Turning Competitor Friction Into Direct Landing-Page Conversion",
+    "category": "Perception & Visibility",
+    "market": "Global",
+    "date": "2026-12-07",
+    "readTime": "3 min",
+    "headlineStat": "Desk Threshold: 15+ verified 1–3★ reviews per theme triggers landing-page action.",
+    "summary": "Operators can systematically convert verified 1–3★ competitor review clusters into high-conversion landing assets by mapping friction points to direct, schema-backed differentiation.",
+    "recommendedSku": "svc-mirror-audit"
+  },
+  {
+    "slug": "white-label-client-intelligence-agency-retention-playbook",
+    "title": "The White-Label Intelligence Playbook: How Boutique Agencies Use Monday Client Dossiers to Cut Churn and Pitch Retainer Sprints",
+    "category": "Competitive Intel",
+    "market": "North America & UK",
+    "date": "2026-12-07",
+    "readTime": "3 min",
+    "headlineStat": "Desk Threshold: 72-hour dossier refresh cycle for active retainer clients.",
+    "summary": "Boutique agencies are leveraging white-label intelligence dossiers in Monday to reduce churn and drive retainer sprints, formalizing client insights into operational assets.",
+    "recommendedSku": "svc-wl-full-5"
+  },
+  {
+    "slug": "why-chatgpt-recommends-competitors-over-5-star-businesses",
+    "title": "Why AI Assistants Recommend Rivals Over 5-Star Local Leaders (And How Citation Share Works)",
+    "category": "Perception & Visibility",
+    "market": "Global",
+    "date": "2026-12-07",
+    "readTime": "3 min",
+    "headlineStat": "Desk Threshold: 3+ verifiable, machine-readable citations required per query.",
+    "summary": "AI assistants often recommend rival businesses over local leaders due to gaps in citation-ready data, fragmented public records, and insufficiently structured digital signals.",
+    "recommendedSku": "svc-geo-audit"
+  },
+  {
+    "slug": "b2b-3pl-wms-ai-citation-benchmark-us",
+    "title": "US 3PL & Warehouse Management Software (WMS) Visibility Benchmark: Who Actually Owns Unbranded Buyer Prompts",
+    "category": "Benchmark Study",
+    "market": "United States",
+    "date": "2026-12-07",
+    "readTime": "3 min",
+    "headlineStat": "3 leaders captured 100% of unbranded buyer prompts in live tests.",
+    "summary": "Manhattan Associates, Blue Yonder, and HighJump (Körber) dominate US 3PL WMS buyer prompts, with Softeon and 3PL Central trailing. Outdated names still surface in some AI outputs.",
+    "recommendedSku": "svc-teardown"
+  },
+  {
+    "slug": "ai-search-gap-cosmetic-dentistry-austin",
+    "title": "Austin Cosmetic & Implant Dentistry Benchmark: The Hidden Gap Between 5.0★ Google Reviews and Buyer Shortlists",
+    "category": "Benchmark Study",
+    "market": "Austin, TX",
+    "date": "2026-12-07",
+    "readTime": "3 min",
+    "headlineStat": "11/12 buyer prompts concentrate on just three active clinics.",
+    "summary": "Only three clinics—Smile Austin Dentistry, Austin Dental Arts, and Austin Smile Studio—consistently surface in live buyer prompts for veneers and implants in Austin, despite a crowded field of 5.0★ reviews.",
+    "recommendedSku": "svc-geo-audit"
+  },
+  {
+    "slug": "ai-search-visibility-boutique-hotels-london",
+    "title": "Discovery Visibility Across Independent London Boutique Hotels: Why 4.7★ Ratings Still Score 0% in AI Shortlists",
+    "category": "Benchmark Study",
+    "market": "Soho & Central London, UK",
+    "date": "2026-12-07",
+    "readTime": "3 min",
+    "headlineStat": "3 out of 12 prompts named any independent outside the top 3 leaders.",
+    "summary": "AI-driven shortlists for luxury boutique hotels in Soho & Central London overwhelmingly favour a handful of established brands, with even 4.7-star independents absent from top prompt results.",
+    "recommendedSku": "svc-mirror-audit"
+  }
+]
