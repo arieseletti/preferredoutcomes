@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>The Pre-LOI OSINT Due Diligence Checklist: 5 Public-Record Signals That Surface Before Formal Data Rooms Open // Preferred Outcomes</title>
-  <meta name="description" content="Five public-record signals—litigation, liens, regulatory actions, beneficial ownership, and complaint motifs—consistently surface before formal data rooms open in North American and UK M&amp;A." />
+  <meta name="description" content="Five public-record signals can be surfaced pre-LOI to identify acquisition or vendor risks before formal data room access, supporting faster, lower-friction deal triage." />
   <meta name="theme-color" content="#14362B" />
   <link rel="canonical" href="https://preferredoutcomes.org/briefings/pre-acquisition-osint-checklist-mid-market-buyers/" />
   <meta property="og:title" content="The Pre-LOI OSINT Due Diligence Checklist: 5 Public-Record Signals That Surface Before Formal Data Rooms Open" />
-  <meta property="og:description" content="Five public-record signals—litigation, liens, regulatory actions, beneficial ownership, and complaint motifs—consistently surface before formal data rooms open in North American and UK M&amp;A." />
+  <meta property="og:description" content="Five public-record signals can be surfaced pre-LOI to identify acquisition or vendor risks before formal data room access, supporting faster, lower-friction deal triage." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://preferredoutcomes.org/briefings/pre-acquisition-osint-checklist-mid-market-buyers/" />
 
@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"The Pre-LOI OSINT Due Diligence Checklist: 5 Public-Record Signals That Surface Before Formal Data Rooms Open","description":"Five public-record signals—litigation, liens, regulatory actions, beneficial ownership, and complaint motifs—consistently surface before formal data rooms open in North American and UK M&A.","datePublished":"2026-12-07","dateModified":"2026-12-07","author":{"@type":"Organization","name":"Preferred Outcomes // Intelligence Desk","url":"https://preferredoutcomes.org"},"publisher":{"@type":"Organization","name":"Preferred Outcomes","url":"https://preferredoutcomes.org"},"mainEntityOfPage":"https://preferredoutcomes.org/briefings/pre-acquisition-osint-checklist-mid-market-buyers/"},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How early in the M&A process should these OSINT checks be run?","acceptedAnswer":{"@type":"Answer","text":"Operators should initiate these public-record checks immediately after target identification and before any LOI or NDA is signed. Early detection of litigation, liens, or ownership discrepancies can prevent wasted diligence cycles and reputational exposure."}},{"@type":"Question","name":"What if the target disputes a flagged litigation or lien?","acceptedAnswer":{"@type":"Answer","text":"Desk practice is to escalate any unresolved or recurring litigation or lien for legal review, regardless of management explanation. The burden of proof rests with the target to provide verifiable documentation resolving the flagged item before proceeding."}},{"@type":"Question","name":"Are adverse online reviews a reliable risk indicator?","acceptedAnswer":{"@type":"Answer","text":"Individual negative reviews are rarely material, but consistent motifs—especially those referencing fraud, regulatory complaints, or non-delivery—are a proven early warning. Desk Threshold: >5% of 1–3★ reviews with the same adverse motif triggers escalation."}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"The Pre-LOI OSINT Due Diligence Checklist: 5 Public-Record Signals That Surface Before Formal Data Rooms Open","description":"Five public-record signals can be surfaced pre-LOI to identify acquisition or vendor risks before formal data room access, supporting faster, lower-friction deal triage.","datePublished":"2026-12-07","dateModified":"2026-12-07","author":{"@type":"Organization","name":"Preferred Outcomes // Intelligence Desk","url":"https://preferredoutcomes.org"},"publisher":{"@type":"Organization","name":"Preferred Outcomes","url":"https://preferredoutcomes.org"},"mainEntityOfPage":"https://preferredoutcomes.org/briefings/pre-acquisition-osint-checklist-mid-market-buyers/"},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How early in the deal process should public-record OSINT be run?","acceptedAnswer":{"@type":"Answer","text":"Public-record OSINT should be initiated immediately after target identification and before any LOI is drafted. This allows operators to surface red flags that may affect valuation, negotiation posture, or even deal viability, without triggering premature disclosure or regulatory notice."}},{"@type":"Question","name":"What is the most common pre-LOI red flag that leads to deal pause or escalation?","acceptedAnswer":{"@type":"Answer","text":"The most frequent pre-LOI escalation trigger is unresolved litigation or insolvency filings, especially those not disclosed by the target. These can indicate underlying financial distress or reputational risk that may not be apparent from surface-level corporate materials."}},{"@type":"Question","name":"Are digital infrastructure signals (like domain lapses) truly material for M&A diligence?","acceptedAnswer":{"@type":"Answer","text":"Yes. Abandoned or misconfigured domains can expose technical debt, shadow IT, or even undisclosed business lines. In regulated or IP-sensitive sectors, such lapses may also signal compliance gaps or future integration risks, warranting early escalation."}}]}]}</script>
 
   <style>
     :root {
@@ -24,6 +24,7 @@
       --bg-card: #FFFFFF;
       --bg-stone: #F3F1EC;
       --border-hairline: #E5E2DC;
+      --border-strong: #CFCBC2;
       --ink-primary: #141413;
       --ink-muted: #57534E;
       --ink-subtle: #78736C;
@@ -81,8 +82,21 @@
     .cta-kicker { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent-forest); margin-bottom: 0.45rem; }
     .cta-box h3 { font-family: var(--font-serif); font-size: 1.35rem; font-weight: 500; color: var(--accent-forest); margin-bottom: 0.5rem; }
     .cta-box p { font-size: 0.9rem; color: var(--ink-muted); margin-bottom: 1.2rem; }
-    .cta-btn { display: inline-block; background: var(--accent-forest); color: var(--bg-paper); padding: 0.82rem 1.35rem; text-decoration: none; font-size: 0.9rem; font-weight: 500; border-radius: var(--radius); }
+    .cta-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+    .cta-btn { display: inline-block; background: var(--accent-forest); color: var(--bg-paper); padding: 0.82rem 1.35rem; text-decoration: none; font-size: 0.88rem; font-weight: 500; border-radius: var(--radius); border: 1px solid var(--accent-forest); cursor: pointer; }
     .cta-btn:hover { background: var(--accent-forest-hover); }
+    .cta-btn-secondary { display: inline-block; background: transparent; color: var(--accent-forest); padding: 0.82rem 1.2rem; text-decoration: none; font-size: 0.86rem; font-weight: 500; border-radius: var(--radius); border: 1px solid var(--border-strong); cursor: pointer; font-family: inherit; }
+    .cta-btn-secondary:hover { border-color: var(--accent-forest); background: var(--bg-stone); }
+
+    .inquiry-drawer { display: none; margin-top: 1.5rem; padding-top: 1.4rem; border-top: 1px solid var(--border-hairline); }
+    .inquiry-drawer.is-open { display: block; }
+    .inq-grid { display: grid; grid-template-columns: 1fr; gap: 0.85rem; margin-bottom: 0.85rem; }
+    @media (min-width: 600px) { .inq-grid { grid-template-columns: 1fr 1fr; } }
+    .inq-label { display: block; font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 0.3rem; }
+    .inq-input { width: 100%; background: var(--bg-paper); border: 1px solid var(--border-hairline); border-radius: var(--radius); padding: 0.65rem 0.8rem; font-size: 0.88rem; color: var(--ink-primary); font-family: inherit; }
+    .inq-input:focus { outline: none; border-color: var(--accent-forest); background: var(--bg-card); }
+    .inq-status { margin-top: 0.85rem; padding: 0.75rem 0.9rem; background: var(--bg-stone); border-left: 3px solid var(--accent-forest); font-size: 0.84rem; color: var(--ink-primary); display: none; }
+    .inq-status.is-visible { display: block; }
 
     .citation-box { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--border-hairline); font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-subtle); line-height: 1.6; }
   </style>
@@ -99,87 +113,87 @@
     <div class="meta-bar">
       <span>Due Diligence</span>
       <span class="meta-muted">&middot; 2026-12-07</span>
-      <span class="meta-muted">&middot; 4 min read</span>
+      <span class="meta-muted">&middot; 3 min read</span>
       <span class="meta-muted">&middot; Market: North America &amp; UK</span>
     </div>
 
     <h1>The Pre-LOI OSINT Due Diligence Checklist: 5 Public-Record Signals That Surface Before Formal Data Rooms Open</h1>
-    <p class="dek">Five public-record signals—litigation, liens, regulatory actions, beneficial ownership, and complaint motifs—consistently surface before formal data rooms open in North American and UK M&amp;A.</p>
+    <p class="dek">Five public-record signals can be surfaced pre-LOI to identify acquisition or vendor risks before formal data room access, supporting faster, lower-friction deal triage.</p>
 
-    <div class="stat-banner"><strong>KEY FINDING:</strong> Desk Threshold: &gt;3 unresolved liens or &gt;5% adverse review motifs trigger escalation.</div>
+    <div class="stat-banner"><strong>KEY FINDING:</strong> Desk Threshold: 3+ unresolved registry or litigation signals = escalate pre-LOI.</div>
     
 
     <article class="prose">
-      <h2>Pre-LOI OSINT: The First Layer of Acquisition Risk</h2>
-<p>Before a Letter of Intent (LOI) is signed and data room access is granted, operators and acquirers in North America and the UK face a critical blind spot: the period when only public records and open-source intelligence (OSINT) are available. This window—often overlooked or rushed—can surface deal-killing red flags that formal diligence may later confirm but rarely rescind. The following framework isolates five public-record signals that consistently emerge pre-LOI, providing a structured, defensible basis for early-stage risk triage.</p>
+      <h2>Pre-LOI OSINT: The Institutional Rationale</h2>
+<p>Before a Letter of Intent (LOI) is signed, acquirers and vendor diligence teams face a critical blind spot: the absence of formal data room access. However, public-record signals—when systematically surfaced—can materially reduce the risk of late-stage surprises. Preferred Outcomes // Intelligence Desk’s pre-LOI OSINT framework is designed to identify actionable red flags, using only legally accessible, non-invasive sources, to inform go/no-go and negotiation posture ahead of formal engagement.</p>
 
-<h2>Signal 1: Litigation and Regulatory Proceedings</h2>
-<p>Active or recent litigation, regulatory actions, and enforcement notices are the most direct public signals of operational or compliance friction. In both the US and UK, court dockets, tribunal records, and regulatory bulletins (e.g., SEC, FCA, Companies House Gazette) should be queried for the target entity and key officers. Desk practice: unresolved or recurring litigation in the past 36 months, or any regulatory censure, triggers escalation regardless of management explanation.</p>
+<h2>Five Public-Record Signals: What Surfaces Before the Data Room</h2>
+<ol>
+  <li><strong>Corporate Registry Discrepancies</strong>: Mismatches in director filings, registered addresses, or share capital movements at Companies House (UK), Secretary of State (US), or equivalent. These often predate any formal disclosure and can signal governance instability or undisclosed restructuring.</li>
+  <li><strong>Litigation and Insolvency Filings</strong>: Active or recent court actions, winding-up petitions, or bankruptcy notices in public dockets (e.g., PACER, UK Gazette). Even minor unresolved matters can indicate operational or reputational drag.</li>
+  <li><strong>Regulatory and Licensing Infractions</strong>: Fines, warnings, or revoked licenses from sector regulators (e.g., FCA, FDA, state boards) are typically public and can be triangulated before any vendor Q&A. Persistent infractions or lapsed registrations are high-severity signals.</li>
+  <li><strong>Beneficial Ownership and Control Shifts</strong>: Sudden or opaque changes in Persons of Significant Control (PSC) or UBO disclosures, especially where nominee structures or offshore entities appear, may indicate hidden stakeholders or pre-transaction positioning.</li>
+  <li><strong>Digital Infrastructure and Domain Hygiene</strong>: Abandoned, misconfigured, or recently transferred domains, SSL lapses, or legacy web assets (as seen in WHOIS, DNS, and certificate transparency logs) can reveal technical debt, shadow IT, or unreported business lines.</li>
+</ol>
 
-<h2>Signal 2: Liens, Charges, and Security Interests</h2>
-<p>Secured creditor filings (UCC in the US, Companies House charges in the UK) reveal encumbrances that may not be disclosed until later-stage diligence. The presence of more than three unresolved liens or charges, or any senior security interest registered in the past 12 months, is a Desk Threshold for pre-LOI escalation. Operators should cross-reference these filings with the target’s stated debt structure and recent capital events.</p>
-
-<h2>Signal 3: Beneficial Ownership and Control Discrepancies</h2>
-<p>Discrepancies between declared directors, shareholders, and beneficial owners—especially where nominee structures or offshore entities are present—signal potential for hidden liabilities or regulatory exposure. UK PSC (Persons with Significant Control) filings and US state-level beneficial ownership registries (where available) should be matched against press, trade, and licensing records. Any mismatch or unexplained change in control within the last 24 months is a material flag.</p>
-
-<h2>Signal 4: Adverse Review Motifs and Complaint Patterns</h2>
-<p>While individual negative reviews are rarely material, clusters of adverse motifs—especially those referencing fraud, non-delivery, or regulatory complaints—can signal systemic issues. Desk practice: if >5% of 1–3★ reviews in the past 18 months reference the same operational or compliance motif, this triggers escalation for further verification. Operators should focus on verified platforms (e.g., Trustpilot, BBB, Google) and cross-check with formal complaints in regulatory databases.</p>
-
-<h2>Signal 5: Licensing, Permits, and Statutory Filings</h2>
-<p>Gaps or anomalies in statutory filings—such as lapsed business licenses, missing annual returns, or late filings—often precede more serious compliance failures. In the UK, Companies House and FCA registers; in the US, Secretary of State and sectoral licensing boards are primary sources. Any unexplained gap or late filing in the past 24 months should be flagged for clarification before LOI.</p>
-
-<h3>Red-Flag Severity Matrix: Pre-LOI OSINT Signals</h3>
+<h2>Severity Matrix: Signal Escalation and Verification</h2>
 <table>
   <thead>
     <tr>
-      <th>Signal</th>
+      <th>Signal Type</th>
       <th>Desk Threshold</th>
+      <th>Escalation Trigger</th>
       <th>Verification Source</th>
-      <th>Escalation Timeline</th>
+      <th>Recommended Timeline</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td>Litigation/Regulatory Action</td>
-      <td>Any unresolved or recurring in 36mo</td>
-      <td>Court dockets, SEC/FCA, Gazette</td>
-      <td>Immediate</td>
+      <td>Corporate Registry Discrepancy</td>
+      <td>Any mismatch in director or address filings</td>
+      <td>2+ discrepancies or recent amendments (<12mo)</td>
+      <td>Companies House, Secretary of State</td>
+      <td>Within 48 hours of target identification</td>
     </tr>
     <tr>
-      <td>Liens/Charges</td>
-      <td>>3 unresolved or any new in 12mo</td>
-      <td>UCC, Companies House</td>
-      <td>Immediate</td>
+      <td>Litigation/Insolvency Filing</td>
+      <td>Any open or unresolved case</td>
+      <td>Active litigation or insolvency in last 24 months</td>
+      <td>PACER, UK Gazette, state court dockets</td>
+      <td>Within 72 hours of target identification</td>
     </tr>
     <tr>
-      <td>Ownership Discrepancy</td>
-      <td>Any mismatch or change in 24mo</td>
-      <td>PSC, state registries</td>
-      <td>Within 48h</td>
+      <td>Regulatory Infraction</td>
+      <td>Any fine, warning, or revoked license</td>
+      <td>2+ infractions or lapsed licenses in last 36 months</td>
+      <td>FCA, FDA, state/provincial boards</td>
+      <td>Within 5 business days</td>
     </tr>
     <tr>
-      <td>Adverse Review Motif</td>
-      <td>>5% of 1–3★ reviews, same motif</td>
-      <td>Trustpilot, BBB, Google</td>
-      <td>Within 72h</td>
+      <td>Beneficial Ownership Shift</td>
+      <td>Change in PSC/UBO within 18 months</td>
+      <td>Opaque or offshore structures; nominee filings</td>
+      <td>PSC register, OpenCorporates, Orbis</td>
+      <td>Within 5 business days</td>
     </tr>
     <tr>
-      <td>Licensing/Statutory Filing</td>
-      <td>Any gap or late filing in 24mo</td>
-      <td>Companies House, SoS, FCA</td>
-      <td>Within 72h</td>
+      <td>Digital Infrastructure Hygiene</td>
+      <td>Abandoned or misconfigured domains/assets</td>
+      <td>Critical business domains lapsed or transferred</td>
+      <td>WHOIS, DNS records, certificate logs</td>
+      <td>Within 72 hours of target identification</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Operational Moves: This Week’s Pre-LOI OSINT Actions</h3>
+<h2>Operational Playbook: Immediate Actions for Diligence Teams</h2>
 <ol>
-  <li>Run a full litigation and regulatory action search for the target and its directors via state/federal court dockets (US) or Companies House Gazette and FCA (UK).</li>
-  <li>Cross-check all active liens and charges against the target’s stated debt structure using UCC filings (US) or Companies House charges (UK), flagging any unresolved or recent entries.</li>
-  <li>Extract and compare beneficial ownership and PSC records with press and licensing data; escalate any mismatch or unexplained change in the last 24 months for legal review.</li>
+  <li>Run a full director and address cross-check on Companies House (UK) or Secretary of State (US) for the target and all subsidiaries; flag any amendments or resignations in the past 12 months for legal review.</li>
+  <li>Pull litigation and insolvency dockets from PACER (US), UK Gazette, and state court portals; escalate any unresolved or recently settled matters to deal counsel before LOI.</li>
+  <li>Audit all active domains via WHOIS and certificate transparency logs; document any lapsed, transferred, or shadow domains and request written clarification in the first Q&A round post-LOI.</li>
 </ol>
 
-<blockquote><strong>Desk Note:</strong> This checklist reflects Preferred Outcomes // Intelligence Desk’s standard pre-LOI public-source audit methodology as of 2026-12-07. It is designed for institutional operators seeking defensible, early-stage risk triage before formal data room access.</blockquote>
+<blockquote>Desk Note: This framework reflects Preferred Outcomes // Intelligence Desk’s standard public-source audit methodology as of 2026-12-07. It is designed for institutional operators seeking to surface actionable pre-LOI risks without reliance on proprietary disclosures.</blockquote>
     </article>
 
     
@@ -187,33 +201,135 @@
         <h2>Executive Q&amp;A</h2>
         
           <div class="faq-item">
-            <h3>How early in the M&amp;A process should these OSINT checks be run?</h3>
-            <p>Operators should initiate these public-record checks immediately after target identification and before any LOI or NDA is signed. Early detection of litigation, liens, or ownership discrepancies can prevent wasted diligence cycles and reputational exposure.</p>
+            <h3>How early in the deal process should public-record OSINT be run?</h3>
+            <p>Public-record OSINT should be initiated immediately after target identification and before any LOI is drafted. This allows operators to surface red flags that may affect valuation, negotiation posture, or even deal viability, without triggering premature disclosure or regulatory notice.</p>
           </div>
         
           <div class="faq-item">
-            <h3>What if the target disputes a flagged litigation or lien?</h3>
-            <p>Desk practice is to escalate any unresolved or recurring litigation or lien for legal review, regardless of management explanation. The burden of proof rests with the target to provide verifiable documentation resolving the flagged item before proceeding.</p>
+            <h3>What is the most common pre-LOI red flag that leads to deal pause or escalation?</h3>
+            <p>The most frequent pre-LOI escalation trigger is unresolved litigation or insolvency filings, especially those not disclosed by the target. These can indicate underlying financial distress or reputational risk that may not be apparent from surface-level corporate materials.</p>
           </div>
         
           <div class="faq-item">
-            <h3>Are adverse online reviews a reliable risk indicator?</h3>
-            <p>Individual negative reviews are rarely material, but consistent motifs—especially those referencing fraud, regulatory complaints, or non-delivery—are a proven early warning. Desk Threshold: &gt;5% of 1–3★ reviews with the same adverse motif triggers escalation.</p>
+            <h3>Are digital infrastructure signals (like domain lapses) truly material for M&amp;A diligence?</h3>
+            <p>Yes. Abandoned or misconfigured domains can expose technical debt, shadow IT, or even undisclosed business lines. In regulated or IP-sensitive sectors, such lapses may also signal compliance gaps or future integration risks, warranting early escalation.</p>
           </div>
         
       </section>
     
 
     <section class="cta-box">
-      <div class="cta-kicker">Private Desk // Confidential Scorecard &amp; Execution</div>
+      <div class="cta-kicker">Private Desk // Confidential Scorecard, Execution &amp; Press</div>
       <h3>Commission a Confidential Target OSINT Dossier</h3>
       <p>Verify litigation exposure, undisclosed staff turnover, customer billing friction, and web-archive continuity before signing an LOI or major vendor agreement—delivered in 48 hours.</p>
-      <a class="cta-btn" href="/#select-services">Commission a Confidential Target OSINT Dossier &rarr;</a>
+      <div class="cta-actions">
+        <button type="button" class="cta-btn" id="toggleInquiryBtn">Request Scorecard or Inquiry &darr;</button>
+        <a class="cta-btn-secondary" href="/#select-services">View Services &amp; Fee Schedule &rarr;</a>
+      </div>
+
+      <div class="inquiry-drawer" id="inquiryDrawer">
+        <form id="briefingInquiryForm" novalidate>
+          <div class="inq-grid">
+            <div>
+              <label class="inq-label" for="inqType">Inquiry Type *</label>
+              <select class="inq-input" id="inqType" name="inquiry_type">
+                <option value="Private Company Scorecard" selected>Private Company Scorecard</option>
+                <option value="Execution / Implementation Scope">Execution / Implementation Scope</option>
+                <option value="White-Label Agency Pilot" >White-Label Agency Pilot (21-Day $0)</option>
+                <option value="Press / Custom Dataset Pull">Press / Custom Dataset Pull</option>
+              </select>
+            </div>
+            <div>
+              <label class="inq-label" for="inqName">Full Name *</label>
+              <input class="inq-input" id="inqName" name="name" type="text" required placeholder="Jordan Vance" />
+            </div>
+          </div>
+          <div class="inq-grid">
+            <div>
+              <label class="inq-label" for="inqEmail">Work Email *</label>
+              <input class="inq-input" id="inqEmail" name="email" type="email" required placeholder="jordan@company.com" />
+            </div>
+            <div>
+              <label class="inq-label" for="inqOrg">Company URL or Publication *</label>
+              <input class="inq-input" id="inqOrg" name="company_or_url" type="text" required placeholder="company.com / Trade Journal" />
+            </div>
+          </div>
+          <div style="margin-bottom:0.9rem;">
+            <label class="inq-label" for="inqNote">Brief Context (Optional)</label>
+            <textarea class="inq-input" id="inqNote" name="note" rows="2" placeholder="Target market, specific rivals, or editorial deadline..."></textarea>
+          </div>
+          <button type="submit" class="cta-btn" id="inqSubmitBtn">Send Confidential Inquiry &rarr;</button>
+          <div class="inq-status" id="inqStatus" role="status" aria-live="polite"></div>
+        </form>
+      </div>
     </section>
 
     <div class="citation-box">
-      <strong>PRESS &amp; CITATION NOTE:</strong> Published 2026-12-07 by Preferred Outcomes // Intelligence Desk (https://preferredoutcomes.org/briefings/pre-acquisition-osint-checklist-mid-market-buyers/). Journalists and trade publications may reference aggregate findings with link attribution. For custom dataset pulls or press commentary, contact desk@preferredoutcomesdesk.com.
+      <strong>PRESS &amp; CITATION NOTE:</strong> Published 2026-12-07 by Preferred Outcomes // Intelligence Desk (https://preferredoutcomes.org/briefings/pre-acquisition-osint-checklist-mid-market-buyers/). Journalists and trade publications may reference aggregate findings with link attribution. For custom dataset pulls or press commentary, use the inquiry form above or contact desk@preferredoutcomesdesk.com.
     </div>
   </main>
+
+  <script>
+    (function () {
+      const toggleBtn = document.getElementById("toggleInquiryBtn");
+      const drawer = document.getElementById("inquiryDrawer");
+      const form = document.getElementById("briefingInquiryForm");
+      const submitBtn = document.getElementById("inqSubmitBtn");
+      const statusEl = document.getElementById("inqStatus");
+
+      toggleBtn.addEventListener("click", () => {
+        drawer.classList.toggle("is-open");
+        if (drawer.classList.contains("is-open")) {
+          document.getElementById("inqName").focus();
+        }
+      });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = document.getElementById("inqName").value.trim();
+        const email = document.getElementById("inqEmail").value.trim();
+        const company_or_url = document.getElementById("inqOrg").value.trim();
+        const inquiry_type = document.getElementById("inqType").value;
+        const note = document.getElementById("inqNote").value.trim();
+
+        if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !company_or_url) {
+          statusEl.textContent = "Please enter your name, a valid work email, and your company URL or publication.";
+          statusEl.classList.add("is-visible");
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Logging inquiry...";
+        statusEl.classList.remove("is-visible");
+
+        try {
+          const res = await fetch("/api/briefing-inquiry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name,
+              email,
+              company_or_url,
+              inquiry_type,
+              note,
+              briefing_slug: "pre-acquisition-osint-checklist-mid-market-buyers",
+              briefing_title: "The Pre-LOI OSINT Due Diligence Checklist: 5 Public-Record Signals That Surface Before Formal Data Rooms Open",
+              recommended_sku: "svc-target-osint"
+            })
+          });
+          if (!res.ok) throw new Error("Request failed");
+          form.reset();
+          statusEl.textContent = "Inquiry logged with the Preferred Outcomes Desk. Expect a direct, plain-text response within one business day.";
+          statusEl.classList.add("is-visible");
+        } catch {
+          statusEl.textContent = "Unable to submit right now. Please email desk@preferredoutcomesdesk.com directly.";
+          statusEl.classList.add("is-visible");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Send Confidential Inquiry →";
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

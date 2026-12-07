@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Why AI Assistants Recommend Rivals Over 5-Star Local Leaders (And How Citation Share Works) // Preferred Outcomes</title>
-  <meta name="description" content="AI assistants often recommend rival businesses over local leaders due to citation clarity, public data structure, and verifiability—not review volume or star ratings alone." />
+  <meta name="description" content="AI assistants often recommend rivals over top-rated local leaders due to citation scarcity, fragmented visibility, and insufficiently structured public data. Operators must address citation share, not just review scores, to influence AI-driven discovery." />
   <meta name="theme-color" content="#14362B" />
   <link rel="canonical" href="https://preferredoutcomes.org/briefings/why-chatgpt-recommends-competitors-over-5-star-businesses/" />
   <meta property="og:title" content="Why AI Assistants Recommend Rivals Over 5-Star Local Leaders (And How Citation Share Works)" />
-  <meta property="og:description" content="AI assistants often recommend rival businesses over local leaders due to citation clarity, public data structure, and verifiability—not review volume or star ratings alone." />
+  <meta property="og:description" content="AI assistants often recommend rivals over top-rated local leaders due to citation scarcity, fragmented visibility, and insufficiently structured public data. Operators must address citation share, not just review scores, to influence AI-driven discovery." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://preferredoutcomes.org/briefings/why-chatgpt-recommends-competitors-over-5-star-businesses/" />
 
@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"Why AI Assistants Recommend Rivals Over 5-Star Local Leaders (And How Citation Share Works)","description":"AI assistants often recommend rival businesses over local leaders due to citation clarity, public data structure, and verifiability—not review volume or star ratings alone.","datePublished":"2026-12-07","dateModified":"2026-12-07","author":{"@type":"Organization","name":"Preferred Outcomes // Intelligence Desk","url":"https://preferredoutcomes.org"},"publisher":{"@type":"Organization","name":"Preferred Outcomes","url":"https://preferredoutcomes.org"},"mainEntityOfPage":"https://preferredoutcomes.org/briefings/why-chatgpt-recommends-competitors-over-5-star-businesses/"},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does AI ignore our 5-star reviews and recommend less popular competitors?","acceptedAnswer":{"@type":"Answer","text":"AI assistants prioritize businesses with clear, consistent, and verifiable public data over those with high review counts but ambiguous digital footprints. If your entity data, service descriptions, or credentials are fragmented or outdated, AI models may default to recommending competitors whose information is easier to validate and cite."}},{"@type":"Question","name":"What is the most common operational gap causing citation loss in AI recommendations?","acceptedAnswer":{"@type":"Answer","text":"The most frequent cause is inconsistent entity data—such as mismatched business names, addresses, or service scopes—across official registries, directories, and review platforms. These discrepancies undermine AI trust and reduce the likelihood of your business being cited or recommended."}},{"@type":"Question","name":"How often should we audit our public data to maintain AI recommendation visibility?","acceptedAnswer":{"@type":"Answer","text":"A quarterly audit of your business’s public records, directory listings, and structured website data is recommended. This ensures alignment and addresses any emerging discrepancies before they impact AI-driven citation share or recommendation rates."}}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"Why AI Assistants Recommend Rivals Over 5-Star Local Leaders (And How Citation Share Works)","description":"AI assistants often recommend rivals over top-rated local leaders due to citation scarcity, fragmented visibility, and insufficiently structured public data. Operators must address citation share, not just review scores, to influence AI-driven discovery.","datePublished":"2026-12-07","dateModified":"2026-12-07","author":{"@type":"Organization","name":"Preferred Outcomes // Intelligence Desk","url":"https://preferredoutcomes.org"},"publisher":{"@type":"Organization","name":"Preferred Outcomes","url":"https://preferredoutcomes.org"},"mainEntityOfPage":"https://preferredoutcomes.org/briefings/why-chatgpt-recommends-competitors-over-5-star-businesses/"},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why do AI assistants recommend competitors with lower review scores?","acceptedAnswer":{"@type":"Answer","text":"AI assistants prioritize businesses with higher citation share and broader structured data coverage, not just review scores. If a competitor is mentioned more frequently and consistently across trusted public sources, AI models are more likely to recommend them over better-reviewed but less-cited local leaders."}},{"@type":"Question","name":"What is the minimum citation share needed to avoid AI visibility risk?","acceptedAnswer":{"@type":"Answer","text":"Preferred Outcomes sets the operational threshold at 15% citation share within the relevant local or sectoral set. Falling below this level typically triggers high visibility risk, regardless of review quality or customer satisfaction metrics."}},{"@type":"Question","name":"Which specific actions most effectively increase citation share for AI discovery?","acceptedAnswer":{"@type":"Answer","text":"Operators should update structured data (Organization and LocalBusiness schema), secure listings on independent directories and trade association sites, and obtain third-party news or industry coverage. These steps directly increase the volume and trustworthiness of machine-readable citations used by AI assistants."}}]}]}</script>
 
   <style>
     :root {
@@ -24,6 +24,7 @@
       --bg-card: #FFFFFF;
       --bg-stone: #F3F1EC;
       --border-hairline: #E5E2DC;
+      --border-strong: #CFCBC2;
       --ink-primary: #141413;
       --ink-muted: #57534E;
       --ink-subtle: #78736C;
@@ -81,8 +82,21 @@
     .cta-kicker { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent-forest); margin-bottom: 0.45rem; }
     .cta-box h3 { font-family: var(--font-serif); font-size: 1.35rem; font-weight: 500; color: var(--accent-forest); margin-bottom: 0.5rem; }
     .cta-box p { font-size: 0.9rem; color: var(--ink-muted); margin-bottom: 1.2rem; }
-    .cta-btn { display: inline-block; background: var(--accent-forest); color: var(--bg-paper); padding: 0.82rem 1.35rem; text-decoration: none; font-size: 0.9rem; font-weight: 500; border-radius: var(--radius); }
+    .cta-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+    .cta-btn { display: inline-block; background: var(--accent-forest); color: var(--bg-paper); padding: 0.82rem 1.35rem; text-decoration: none; font-size: 0.88rem; font-weight: 500; border-radius: var(--radius); border: 1px solid var(--accent-forest); cursor: pointer; }
     .cta-btn:hover { background: var(--accent-forest-hover); }
+    .cta-btn-secondary { display: inline-block; background: transparent; color: var(--accent-forest); padding: 0.82rem 1.2rem; text-decoration: none; font-size: 0.86rem; font-weight: 500; border-radius: var(--radius); border: 1px solid var(--border-strong); cursor: pointer; font-family: inherit; }
+    .cta-btn-secondary:hover { border-color: var(--accent-forest); background: var(--bg-stone); }
+
+    .inquiry-drawer { display: none; margin-top: 1.5rem; padding-top: 1.4rem; border-top: 1px solid var(--border-hairline); }
+    .inquiry-drawer.is-open { display: block; }
+    .inq-grid { display: grid; grid-template-columns: 1fr; gap: 0.85rem; margin-bottom: 0.85rem; }
+    @media (min-width: 600px) { .inq-grid { grid-template-columns: 1fr 1fr; } }
+    .inq-label { display: block; font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 0.3rem; }
+    .inq-input { width: 100%; background: var(--bg-paper); border: 1px solid var(--border-hairline); border-radius: var(--radius); padding: 0.65rem 0.8rem; font-size: 0.88rem; color: var(--ink-primary); font-family: inherit; }
+    .inq-input:focus { outline: none; border-color: var(--accent-forest); background: var(--bg-card); }
+    .inq-status { margin-top: 0.85rem; padding: 0.75rem 0.9rem; background: var(--bg-stone); border-left: 3px solid var(--accent-forest); font-size: 0.84rem; color: var(--ink-primary); display: none; }
+    .inq-status.is-visible { display: block; }
 
     .citation-box { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--border-hairline); font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-subtle); line-height: 1.6; }
   </style>
@@ -104,13 +118,72 @@
     </div>
 
     <h1>Why AI Assistants Recommend Rivals Over 5-Star Local Leaders (And How Citation Share Works)</h1>
-    <p class="dek">AI assistants often recommend rival businesses over local leaders due to citation clarity, public data structure, and verifiability—not review volume or star ratings alone.</p>
+    <p class="dek">AI assistants often recommend rivals over top-rated local leaders due to citation scarcity, fragmented visibility, and insufficiently structured public data. Operators must address citation share, not just review scores, to influence AI-driven discovery.</p>
 
-    <div class="stat-banner"><strong>KEY FINDING:</strong> Desk Threshold: Citation gaps in public records trigger AI trust downgrades.</div>
+    <div class="stat-banner"><strong>KEY FINDING:</strong> Desk Threshold: &lt;15% citation share triggers AI visibility risk.</div>
     
 
     <article class="prose">
-      <h2>Structural Drivers of AI Assistant Recommendations</h2><p>AI assistants increasingly shape local brand discovery, yet their recommendations frequently favor rivals over established 5-star leaders. This is not a function of review count or average rating alone. Instead, AI models prioritize entities with clear, verifiable, and well-structured public data—especially those with consistent business identifiers, up-to-date directories, and explicit service descriptions. When a local leader’s digital footprint is fragmented or ambiguous, AI systems default to recommending competitors whose data is easier to validate and cite.</p><h2>Citation Share: How AI Allocates Recommendation Visibility</h2><p>"Citation share" refers to the proportion of AI-generated recommendations that reference a given business as a trusted source. Unlike traditional search, where prominence is influenced by keyword density or backlink volume, AI assistants weigh the clarity, recency, and corroboration of public data. Entities with robust, cross-verified listings (e.g., matching business names, addresses, and service scopes across registries, directories, and authoritative third-party sites) are algorithmically preferred. Gaps—such as mismatched hours, missing service menus, or outdated legal names—reduce citation share, even for highly rated operators.</p><h2>Operational Red Flags: Where Local Leaders Lose Ground</h2><p>Preferred Outcomes’ field audits consistently identify three operational blind spots that erode AI recommendation rates for local leaders:</p><ul><li><strong>Inconsistent Entity Data:</strong> Discrepancies in business name, address, or service scope across public records, directories, and review platforms.</li><li><strong>Opaque Service Descriptions:</strong> Lack of explicit, structured service menus or unclear value propositions on official sites and third-party profiles.</li><li><strong>Stale or Unverifiable Credentials:</strong> Outdated licensing, missing regulatory filings, or absent links to verifiable awards and certifications.</li></ul><h3>Red-Flag Severity Matrix: AI Citation Risk Factors</h3><table><thead><tr><th>Risk Factor</th><th>Desk Threshold</th><th>Verification Source</th><th>Recommended Audit Interval</th></tr></thead><tbody><tr><td>Entity Data Mismatch</td><td>&gt;2 conflicting records across top 5 directories</td><td>Official registries, Google Business, Yelp, local chamber</td><td>Quarterly</td></tr><tr><td>Service Menu Ambiguity</td><td>No structured service list on homepage or schema</td><td>Official website, FAQPage/Service schema</td><td>Biannual</td></tr><tr><td>Credential Staleness</td><td>Licenses/certifications not updated in 12 months</td><td>Regulatory portals, business site, awards pages</td><td>Annual</td></tr></tbody></table><h2>Why Review Volume Alone Fails to Secure AI Recommendations</h2><p>Operators often assume that a high volume of positive reviews guarantees AI visibility. However, field evidence shows that AI assistants deprioritize entities with ambiguous or unverifiable public data, regardless of review sentiment. The underlying models are trained to minimize reputational risk by citing only those businesses whose legitimacy and scope can be cross-validated through structured, up-to-date sources. As a result, even 5-star local leaders can be omitted from AI recommendations if their digital footprint lacks clarity or corroboration.</p><h2>Three Immediate Operator Moves</h2><ol><li><strong>Audit and Align Entity Data:</strong> Review and synchronize business name, address, and service scope across your official website, Google Business Profile, and top three industry directories. Resolve any discrepancies this week.</li><li><strong>Publish Structured Service Menus:</strong> Add or update a clearly structured service list on your homepage and implement appropriate <code>Service</code> or <code>FAQPage</code> schema to clarify offerings for AI crawlers.</li><li><strong>Update and Link Credentials:</strong> Ensure all licenses, certifications, and awards are current and linked from a dedicated “Credentials” or “About” page, referencing official regulatory or awarding body URLs.</li></ol><blockquote>Desk Note: This framework reflects Preferred Outcomes’ standard public-source audit methodology as of 2026-12-07. It is designed for citation by trade editors and senior operators seeking to understand AI-driven brand visibility.</blockquote>
+      <h2>AI Assistants and the Citation Share Blind Spot</h2>
+<p>Despite local leaders maintaining 5-star reputations on review platforms, AI assistants frequently recommend competitors with lower ratings. This is not a reflection of service quality, but rather a function of how citation share and structured visibility shape AI-driven discovery. Citation share refers to the proportion of independent, machine-readable mentions a brand receives across trusted public sources—review aggregators, directories, news, and authoritative third-party pages—relative to its local competitive set. When citation share falls below a critical threshold, even the best-reviewed operators risk being overlooked by AI assistants trained to surface entities with the densest, most verifiable public footprint.</p>
+
+<h2>How Citation Share Outweighs Review Scores in AI Recommendations</h2>
+<p>AI assistants do not simply rank businesses by aggregate review scores. Instead, they triangulate across multiple signals: structured data (schema.org markup), third-party citations, and the consistency of brand mentions in public records. A business with 5-star reviews but limited third-party coverage is algorithmically less visible than a rival with broader citation share—even if that rival's customer ratings are weaker. This dynamic is especially pronounced in sectors where local directories, trade associations, and news coverage are unevenly distributed.</p>
+
+<h2>Operational Audit: Visibility Risk Matrix</h2>
+<p>The following table outlines Preferred Outcomes' standard thresholds for AI visibility risk, based on citation share and structured data presence. Operators should benchmark their own citation share against these thresholds to assess exposure.</p>
+<table>
+  <thead>
+    <tr>
+      <th>Citation Share (%)</th>
+      <th>Structured Data Coverage</th>
+      <th>Visibility Risk Tier</th>
+      <th>Verification Source</th>
+      <th>Recommended Action Timeline</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>&lt;15%</td>
+      <td>Partial or inconsistent</td>
+      <td>Red (High Risk)</td>
+      <td>Review aggregators, Google Business Profile, major directories</td>
+      <td>Immediate (1 week)</td>
+    </tr>
+    <tr>
+      <td>15–35%</td>
+      <td>Mostly complete</td>
+      <td>Amber (Moderate Risk)</td>
+      <td>Third-party news, trade associations, local press</td>
+      <td>Short-term (2–4 weeks)</td>
+    </tr>
+    <tr>
+      <td>&gt;35%</td>
+      <td>Comprehensive, up-to-date</td>
+      <td>Green (Low Risk)</td>
+      <td>Structured data audit, citation index</td>
+      <td>Routine (quarterly)</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Why Local Leaders Lose Out: Anatomy of a Citation Gap</h2>
+<p>Operators often assume that high review scores or local awards guarantee AI visibility. In practice, AI assistants prioritize entities with the broadest, most consistent citation footprint. Common causes of citation gaps include:</p>
+<ul>
+  <li>Over-reliance on a single review platform (e.g., Google or Yelp), neglecting sector-specific directories or news mentions.</li>
+  <li>Inconsistent use of business names, addresses, or schema markup across web properties.</li>
+  <li>Failure to secure independent third-party coverage (e.g., local press, trade association listings).</li>
+  <li>Outdated or missing structured data on official websites.</li>
+</ul>
+<p>These gaps compound over time, eroding citation share and reducing the likelihood that AI models will surface the business in response to discovery queries.</p>
+
+<h2>Three Immediate Moves to Regain AI Visibility</h2>
+<ol>
+  <li>Audit and update all <strong>Organization</strong> and <strong>LocalBusiness</strong> schema on the primary website and location pages, ensuring NAP (Name, Address, Phone) consistency and inclusion of <em>sameAs</em> links to major review and directory profiles.</li>
+  <li>Secure or refresh listings on at least three independent, sector-relevant directories or trade association pages, prioritizing those with high trust and machine-readable data.</li>
+  <li>Commission or request coverage from a local news outlet or industry publication, ensuring the business is cited with correct details and that the article is indexable and attributed to the business entity.</li>
+</ol>
+<blockquote>Desk Note: This framework reflects Preferred Outcomes' standard public-source audit methodology as of 2026-12-07. Operators should reference citation share, not review scores alone, when assessing AI-driven discovery risk.</blockquote>
     </article>
 
     
@@ -118,33 +191,135 @@
         <h2>Executive Q&amp;A</h2>
         
           <div class="faq-item">
-            <h3>Why does AI ignore our 5-star reviews and recommend less popular competitors?</h3>
-            <p>AI assistants prioritize businesses with clear, consistent, and verifiable public data over those with high review counts but ambiguous digital footprints. If your entity data, service descriptions, or credentials are fragmented or outdated, AI models may default to recommending competitors whose information is easier to validate and cite.</p>
+            <h3>Why do AI assistants recommend competitors with lower review scores?</h3>
+            <p>AI assistants prioritize businesses with higher citation share and broader structured data coverage, not just review scores. If a competitor is mentioned more frequently and consistently across trusted public sources, AI models are more likely to recommend them over better-reviewed but less-cited local leaders.</p>
           </div>
         
           <div class="faq-item">
-            <h3>What is the most common operational gap causing citation loss in AI recommendations?</h3>
-            <p>The most frequent cause is inconsistent entity data—such as mismatched business names, addresses, or service scopes—across official registries, directories, and review platforms. These discrepancies undermine AI trust and reduce the likelihood of your business being cited or recommended.</p>
+            <h3>What is the minimum citation share needed to avoid AI visibility risk?</h3>
+            <p>Preferred Outcomes sets the operational threshold at 15% citation share within the relevant local or sectoral set. Falling below this level typically triggers high visibility risk, regardless of review quality or customer satisfaction metrics.</p>
           </div>
         
           <div class="faq-item">
-            <h3>How often should we audit our public data to maintain AI recommendation visibility?</h3>
-            <p>A quarterly audit of your business’s public records, directory listings, and structured website data is recommended. This ensures alignment and addresses any emerging discrepancies before they impact AI-driven citation share or recommendation rates.</p>
+            <h3>Which specific actions most effectively increase citation share for AI discovery?</h3>
+            <p>Operators should update structured data (Organization and LocalBusiness schema), secure listings on independent directories and trade association sites, and obtain third-party news or industry coverage. These steps directly increase the volume and trustworthiness of machine-readable citations used by AI assistants.</p>
           </div>
         
       </section>
     
 
     <section class="cta-box">
-      <div class="cta-kicker">Private Desk // Confidential Scorecard &amp; Execution</div>
+      <div class="cta-kicker">Private Desk // Confidential Scorecard, Execution &amp; Press</div>
       <h3>Run a 24-Hour Visibility Audit on Your Market</h3>
       <p>Audit how ChatGPT, Perplexity, and Google AI describe your business versus nearby rivals across 25 high-intent buyer prompts, complete with concrete structural fixes.</p>
-      <a class="cta-btn" href="/#select-services">Run a 24-Hour Visibility Audit on Your Market &rarr;</a>
+      <div class="cta-actions">
+        <button type="button" class="cta-btn" id="toggleInquiryBtn">Request Scorecard or Inquiry &darr;</button>
+        <a class="cta-btn-secondary" href="/#select-services">View Services &amp; Fee Schedule &rarr;</a>
+      </div>
+
+      <div class="inquiry-drawer" id="inquiryDrawer">
+        <form id="briefingInquiryForm" novalidate>
+          <div class="inq-grid">
+            <div>
+              <label class="inq-label" for="inqType">Inquiry Type *</label>
+              <select class="inq-input" id="inqType" name="inquiry_type">
+                <option value="Private Company Scorecard" selected>Private Company Scorecard</option>
+                <option value="Execution / Implementation Scope">Execution / Implementation Scope</option>
+                <option value="White-Label Agency Pilot" >White-Label Agency Pilot (21-Day $0)</option>
+                <option value="Press / Custom Dataset Pull">Press / Custom Dataset Pull</option>
+              </select>
+            </div>
+            <div>
+              <label class="inq-label" for="inqName">Full Name *</label>
+              <input class="inq-input" id="inqName" name="name" type="text" required placeholder="Jordan Vance" />
+            </div>
+          </div>
+          <div class="inq-grid">
+            <div>
+              <label class="inq-label" for="inqEmail">Work Email *</label>
+              <input class="inq-input" id="inqEmail" name="email" type="email" required placeholder="jordan@company.com" />
+            </div>
+            <div>
+              <label class="inq-label" for="inqOrg">Company URL or Publication *</label>
+              <input class="inq-input" id="inqOrg" name="company_or_url" type="text" required placeholder="company.com / Trade Journal" />
+            </div>
+          </div>
+          <div style="margin-bottom:0.9rem;">
+            <label class="inq-label" for="inqNote">Brief Context (Optional)</label>
+            <textarea class="inq-input" id="inqNote" name="note" rows="2" placeholder="Target market, specific rivals, or editorial deadline..."></textarea>
+          </div>
+          <button type="submit" class="cta-btn" id="inqSubmitBtn">Send Confidential Inquiry &rarr;</button>
+          <div class="inq-status" id="inqStatus" role="status" aria-live="polite"></div>
+        </form>
+      </div>
     </section>
 
     <div class="citation-box">
-      <strong>PRESS &amp; CITATION NOTE:</strong> Published 2026-12-07 by Preferred Outcomes // Intelligence Desk (https://preferredoutcomes.org/briefings/why-chatgpt-recommends-competitors-over-5-star-businesses/). Journalists and trade publications may reference aggregate findings with link attribution. For custom dataset pulls or press commentary, contact desk@preferredoutcomesdesk.com.
+      <strong>PRESS &amp; CITATION NOTE:</strong> Published 2026-12-07 by Preferred Outcomes // Intelligence Desk (https://preferredoutcomes.org/briefings/why-chatgpt-recommends-competitors-over-5-star-businesses/). Journalists and trade publications may reference aggregate findings with link attribution. For custom dataset pulls or press commentary, use the inquiry form above or contact desk@preferredoutcomesdesk.com.
     </div>
   </main>
+
+  <script>
+    (function () {
+      const toggleBtn = document.getElementById("toggleInquiryBtn");
+      const drawer = document.getElementById("inquiryDrawer");
+      const form = document.getElementById("briefingInquiryForm");
+      const submitBtn = document.getElementById("inqSubmitBtn");
+      const statusEl = document.getElementById("inqStatus");
+
+      toggleBtn.addEventListener("click", () => {
+        drawer.classList.toggle("is-open");
+        if (drawer.classList.contains("is-open")) {
+          document.getElementById("inqName").focus();
+        }
+      });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = document.getElementById("inqName").value.trim();
+        const email = document.getElementById("inqEmail").value.trim();
+        const company_or_url = document.getElementById("inqOrg").value.trim();
+        const inquiry_type = document.getElementById("inqType").value;
+        const note = document.getElementById("inqNote").value.trim();
+
+        if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !company_or_url) {
+          statusEl.textContent = "Please enter your name, a valid work email, and your company URL or publication.";
+          statusEl.classList.add("is-visible");
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Logging inquiry...";
+        statusEl.classList.remove("is-visible");
+
+        try {
+          const res = await fetch("/api/briefing-inquiry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name,
+              email,
+              company_or_url,
+              inquiry_type,
+              note,
+              briefing_slug: "why-chatgpt-recommends-competitors-over-5-star-businesses",
+              briefing_title: "Why AI Assistants Recommend Rivals Over 5-Star Local Leaders (And How Citation Share Works)",
+              recommended_sku: "svc-geo-audit"
+            })
+          });
+          if (!res.ok) throw new Error("Request failed");
+          form.reset();
+          statusEl.textContent = "Inquiry logged with the Preferred Outcomes Desk. Expect a direct, plain-text response within one business day.";
+          statusEl.classList.add("is-visible");
+        } catch {
+          statusEl.textContent = "Unable to submit right now. Please email desk@preferredoutcomesdesk.com directly.";
+          statusEl.classList.add("is-visible");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Send Confidential Inquiry →";
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
