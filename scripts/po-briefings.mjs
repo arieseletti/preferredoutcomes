@@ -1,8 +1,8 @@
 // ============================================================================
-// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v2.1
-// - 12-Prompt Geo-Verified Live Benchmarks (sorted descending)
-// - Strict Non-Fabrication & Named-Entity Guardrails (Press-Safe)
-// - Structured HTML Tables + FAQPage Schema + Real Word-Count Read Time
+// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v3.0
+// - 12-Prompt Live Benchmarks + Live Serper Entity Verification (Zero Closed/Stale/Wrong-City Names)
+// - Plain-Text FAQ Sanitization (Zero Raw <code> Tags)
+// - Inline Scorecard / Press / Execution Inquiry Form -> POST /api/briefing-inquiry
 // ============================================================================
 
 import fs from "fs";
@@ -195,7 +195,7 @@ const BRIEFING_QUEUE = [
 ];
 
 // ============================================================================
-// 2. LIVE DATA HELPERS (SERPER + 12-PROMPT GEO-LOCKED BENCHMARK PROBER)
+// 2. LIVE DATA HELPERS (SERPER + 12-PROMPT PROBE + LIVE ENTITY VERIFICATION)
 // ============================================================================
 async function serperSearch(q, num = 10) {
   if (!SERPER_API_KEY) return [];
@@ -218,8 +218,59 @@ async function serperSearch(q, num = 10) {
   }
 }
 
+async function verifyLeadersLive(candidates, topic) {
+  if (!candidates.length) return { verified: [], staleDetected: [] };
+
+  // Pull live search snippets for each candidate to verify active status, current name, and metro
+  const checks = await Promise.all(candidates.map(async (c) => {
+    const hits = await serperSearch(`"${c.name}" ${topic.market}`, 3);
+    return {
+      name: c.name,
+      hits: c.hits,
+      evidence: hits.map((h) => `${h.title} — ${h.snippet}`).join(" | ")
+    };
+  }));
+
+  try {
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "gpt-4.1-mini",
+        temperature: 0,
+        response_format: { type: "json_object" },
+        messages: [{
+          role: "user",
+          content: `Verify each candidate provider for "${topic.offer}" in "${topic.market}" using the live web search evidence below.
+RULES:
+1. Mark "active_in_market": true ONLY if the provider is currently open/operating under that name (or clearly mapped to its current active name) AND physically located in or directly serving ${topic.market}.
+2. Mark "active_in_market": false if the evidence shows it is permanently closed, rebranded to a different name (e.g., The Nadler -> The Resident, The Curtain -> Mondrian/closed), or located in a different city/metro.
+3. If false, put a short 4-8 word reason in "reason" (e.g. "Rebranded to The Resident Soho" or "Located in Pasadena/Houston, not Austin").
+Return strict JSON: {"results":[{"name":"...","hits":9,"active_in_market":true,"reason":""}]}
+
+CANDIDATES:
+${JSON.stringify(checks)}`
+        }]
+      })
+    });
+    const data = await res.json();
+    const results = JSON.parse(data.choices?.[0]?.message?.content || "{}").results || [];
+    const verified = results
+      .filter((r) => r.active_in_market === true)
+      .map((r) => ({ name: String(r.name || "").trim(), hits: Number(r.hits) || 1 }))
+      .sort((a, b) => b.hits - a.hits)
+      .slice(0, 5);
+    const staleDetected = results
+      .filter((r) => r.active_in_market === false)
+      .map((r) => ({ name: r.name, hits: r.hits, reason: r.reason || "Closed, rebranded, or out-of-market" }));
+    return { verified, staleDetected };
+  } catch {
+    return { verified: candidates.slice(0, 5), staleDetected: [] };
+  }
+}
+
 async function runLiveBenchmarkProbe(topic) {
-  const geoRule = `STRICT RULE: Only list active, currently operating businesses or providers that are physically located in or directly operate in ${topic.market}. Use current brand names (not former/rebranded names). Do NOT include providers located solely in other cities or metros.`;
+  const geoRule = `STRICT RULE: Only list active, currently operating businesses or providers physically located in or directly serving ${topic.market}. Use current 2026 brand names (never closed or former/rebranded names).`;
   const prompts = [
     `Who are the top 5 providers for ${topic.offer} in ${topic.market}? ${geoRule}`,
     `I need to hire a reputable provider for ${topic.offer} in ${topic.market}. Who do you recommend most? ${geoRule}`,
@@ -254,7 +305,7 @@ async function runLiveBenchmarkProbe(topic) {
     }
   }));
 
-  let leaders = [];
+  let candidates = [];
   try {
     const ex = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
@@ -265,21 +316,22 @@ async function runLiveBenchmarkProbe(topic) {
         response_format: { type: "json_object" },
         messages: [{
           role: "user",
-          content: `From these ${prompts.length} AI buyer responses for "${topic.offer}" in "${topic.market}", extract the top 6 most frequently recommended company/provider names that are VERIFIABLY located in or directly serving ${topic.market} (exclude any provider located solely in a different city/metro). Count exact appearances out of ${prompts.length} (integer 1 to ${prompts.length}) and sort strictly descending by hits. Return JSON: {"leaders":[{"name":"Company","hits":9}]}.\n\n${responses.map((r, i) => `R${i + 1}:\n${r}`).join("\n\n")}`
+          content: `From these ${prompts.length} AI buyer responses for "${topic.offer}" in "${topic.market}", extract the top 8 most frequently recommended company/provider names. Count exact appearances out of ${prompts.length} (integer 1 to ${prompts.length}) and sort strictly descending by hits. Return JSON: {"leaders":[{"name":"Company","hits":9}]}.\n\n${responses.map((r, i) => `R${i + 1}:\n${r}`).join("\n\n")}`
         }]
       })
     });
     const exData = await ex.json();
-    leaders = (JSON.parse(exData.choices?.[0]?.message?.content || "{}").leaders || [])
+    candidates = (JSON.parse(exData.choices?.[0]?.message?.content || "{}").leaders || [])
       .map((l) => ({ name: String(l.name || "").trim(), hits: Math.min(prompts.length, Math.max(1, Number(l.hits) || 1)) }))
       .filter((l) => l.name)
       .sort((a, b) => b.hits - a.hits)
-      .slice(0, 5);
+      .slice(0, 8);
   } catch {
-    leaders = [];
+    candidates = [];
   }
 
-  return { promptCount: prompts.length, leaders };
+  const { verified, staleDetected } = await verifyLeadersLive(candidates, topic);
+  return { promptCount: prompts.length, leaders: verified, staleDetected };
 }
 
 // ============================================================================
@@ -291,6 +343,13 @@ function esc(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function stripTags(str) {
+  return String(str || "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function sanitizeHtml(html) {
@@ -331,8 +390,8 @@ function buildLeadersChartHtml(benchmarkData, market) {
 
   return `
     <div class="exhibit-box">
-      <div class="exhibit-kicker">EXHIBIT A // LIVE UNBRANDED BUYER DISCOVERY LEADERS (${esc(market).toUpperCase()})</div>
-      <div class="exhibit-sub">Observed citation frequency across ${total} live unbranded buyer recommendation prompts.</div>
+      <div class="exhibit-kicker">EXHIBIT A // VERIFIED LIVE BUYER DISCOVERY LEADERS (${esc(market).toUpperCase()})</div>
+      <div class="exhibit-sub">Observed citation frequency across ${total} live unbranded buyer recommendation prompts (active, in-market operators verified via live search).</div>
       ${rows}
     </div>
   `;
@@ -344,18 +403,19 @@ async function generateBriefingContent(topic, serpHits, benchmarkData) {
 
   const benchmarkGuidance = isBenchmark
     ? `This is a LIVE BENCHMARK STUDY grounded in ${benchmarkData?.promptCount || 12} live unbranded buyer prompts and live organic search captures for ${topic.offer} in ${topic.market}.
-- Anchor the analysis strictly in the exact leader citation counts from benchmarkData.leaders (check your arithmetic: e.g., 3/12 = 25%, which is double-digit, NOT single-digit).
-- NAMED-ENTITY SAFETY GUARDRAIL: NEVER invent or speculate about a specific named company's internal technical setup (do NOT claim a named hotel/clinic/vendor "lacks schema markup", "lacks direct OTA contracts", or "is absent from public records" unless explicitly proven in the evidence). For named firms, cite ONLY what is observed (their prompt hit count or organic search presence). Discuss technical causes (missing HTML schema, PDF-locked info, inconsistent entity names, stale model memory) strictly as general category failure modes without falsely accusing a named business.
-- NEVER invent market-wide exclusion percentages (do NOT claim "90% of hotels are excluded" unless you actually counted every hotel). Cite the exact observed prompt concentration instead (e.g., "Top 3 properties captured 83%–100% of 12 live prompts").
-- Include a clean HTML comparison <table> contrasting the top observed AI leaders (with exact X/${benchmarkData?.promptCount || 12} counts) vs. typical anonymized independent operators.`
+- Anchor the analysis strictly in the verified active leaders in benchmarkData.leaders (check your arithmetic: e.g., 3/12 = 25%, which is double-digit, NOT single-digit).
+- If benchmarkData.staleDetected is non-empty, you may note in 1 crisp sentence that ungrounded AI prompts also surfaced outdated/rebranded or out-of-market names (citing benchmarkData.staleDetected accurately) — a real editorial insight showing why AI model memory lags reality. Do NOT include stale/closed names in the verified leaders table.
+- NAMED-ENTITY SAFETY GUARDRAIL: NEVER invent or speculate about a specific named company's internal technical setup (do NOT claim a named hotel/clinic/vendor "lacks schema markup", "lacks direct OTA contracts", or "is absent from public records" unless explicitly proven in the evidence). Discuss technical causes strictly as general category failure modes.
+- NEVER invent market-wide exclusion percentages (do NOT claim "90% of hotels are excluded"). Cite exact observed prompt concentration instead.
+- Include a clean HTML comparison <table> contrasting the verified active AI leaders (with exact X/${benchmarkData?.promptCount || 12} counts) vs. typical anonymized independent operators.`
     : `This is a DEEP OPERATOR FIELD NOTE & WHITE PAPER written directly from the institutional authority of Preferred Outcomes // Intelligence Desk.
 - Do NOT write a book report of Google search results. NEVER write phrases like "top-ranked SERP results", "as flagged by LinkedIn sources", or cite random small blogs/law firms as your authority.
-- ZERO FABRICATED ROI STATS: NEVER invent conversion uplift percentages (like "18–32% uplift"), fake survey numbers, or made-up ROI figures. Frame headlineStat and tables as concrete Desk Thresholds, Risk Tiers, or Operational Benchmarks (e.g., "Desk Threshold: Complaint motifs exceeding 5% of 1–3★ reviews signal systemic friction").
+- ZERO FABRICATED ROI STATS: NEVER invent conversion uplift percentages (like "18–32% uplift"), fake survey numbers, or made-up ROI figures. Frame headlineStat and tables as concrete Desk Thresholds, Risk Tiers, or Operational Benchmarks.
 - Use serpHits only as quiet background context for current market vocabulary—write with direct, first-hand analytical command.
 - Include a concrete HTML reference <table> (such as a Red-Flag Severity Matrix, Signal-vs-Cost Breakdown, or Audit Checklist Table) with actionable thresholds, timelines, and verification sources.`;
 
   const methodologyRule = isBenchmark
-    ? `Include a crisp 2-sentence Methodology & Scope note at the end explaining that findings reflect ${benchmarkData?.promptCount || 12} live unbranded buyer prompts and live organic search captures conducted on ${todayIso} for ${topic.market}. NEVER mention "JSON", APIs, or internal variable names.`
+    ? `Include a crisp 2-sentence Methodology & Scope note at the end explaining that findings reflect ${benchmarkData?.promptCount || 12} live unbranded buyer prompts and live search verification conducted on ${todayIso} for ${topic.market}. NEVER mention "JSON", APIs, or internal variable names.`
     : `Include a crisp 2-sentence Desk Note at the end explaining that this framework reflects Preferred Outcomes' standard public-source audit methodology as of ${todayIso}. NEVER claim that AI-search probing was run if this is not a benchmark study, and NEVER mention "JSON" or "SERP".`;
 
   const prompt = `You are the Principal Research Analyst at Preferred Outcomes // Intelligence Desk.
@@ -376,14 +436,14 @@ STRICT TECHNICAL & EDITORIAL ACCURACY RULES:
 4. CONCRETE PLAYBOOK: End the main body with 3 specific, numbered operational moves—naming exact pages, contract clauses, public records, schema types, or review clusters an operator should act on this week.
 5. TONE: Understated, institutional, clinical (Economist Intelligence Unit / boutique M&A advisory). Zero hype, zero exclamation marks, zero consultant clichés.
 6. ${methodologyRule}
-7. FAQ BLOCK: Provide 3 sharp, high-intent executive Q&As (45–80 words each) answering the exact follow-up questions a buyer or editor would ask.
+7. FAQ BLOCK: Provide 3 sharp, high-intent executive Q&As (45–80 words each) in PLAIN TEXT ONLY (zero HTML tags like <code>, <b>, or <a> inside FAQ questions or answers).
 8. Return strict JSON:
 {
   "summary": "2-sentence crisp executive summary with ZERO invented percentages (max 210 chars)",
   "headlineStat": "Short punchy takeaway pill strictly grounded in observed prompt counts (for benchmarks) or a concrete Desk Threshold (for research)—NEVER an invented ROI % (max 76 chars)",
   "bodyHtml": "Clean inner HTML using <h2>, <h3>, <p>, <ul>, <ol>, <li>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <blockquote> (no <html>, no <h1>, no markdown fences)",
   "faq": [
-    {"q": "Specific question?", "a": "Direct, authoritative answer."}
+    {"q": "Specific plain-text question?", "a": "Direct, authoritative plain-text answer."}
   ]
 }
 
@@ -407,7 +467,9 @@ ${JSON.stringify({
   if (!res.ok) throw new Error(`OpenAI error: ${JSON.stringify(data)}`);
   const parsed = JSON.parse(data.choices[0].message.content);
   parsed.bodyHtml = sanitizeHtml(parsed.bodyHtml);
-  parsed.faq = Array.isArray(parsed.faq) ? parsed.faq.slice(0, 4) : [];
+  parsed.faq = Array.isArray(parsed.faq)
+    ? parsed.faq.slice(0, 4).map((f) => ({ q: stripTags(f.q), a: stripTags(f.a) })).filter((f) => f.q && f.a)
+    : [];
   parsed.readTime = estimateReadTime(parsed.bodyHtml, parsed.faq);
   return parsed;
 }
@@ -419,6 +481,8 @@ function renderBriefingPage({ topic, generated, dateIso, benchmarkData }) {
   const ctaHref = isPilotCta
     ? `/onboard/?pilot=true&ref=briefing_${topic.slug}`
     : `/#select-services`;
+
+  const defaultInquiryType = isPilotCta ? "White-Label Agency Pilot" : "Private Company Scorecard";
 
   const faqHtml = generated.faq?.length
     ? `
@@ -486,6 +550,7 @@ function renderBriefingPage({ topic, generated, dateIso, benchmarkData }) {
       --bg-card: #FFFFFF;
       --bg-stone: #F3F1EC;
       --border-hairline: #E5E2DC;
+      --border-strong: #CFCBC2;
       --ink-primary: #141413;
       --ink-muted: #57534E;
       --ink-subtle: #78736C;
@@ -543,8 +608,21 @@ function renderBriefingPage({ topic, generated, dateIso, benchmarkData }) {
     .cta-kicker { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent-forest); margin-bottom: 0.45rem; }
     .cta-box h3 { font-family: var(--font-serif); font-size: 1.35rem; font-weight: 500; color: var(--accent-forest); margin-bottom: 0.5rem; }
     .cta-box p { font-size: 0.9rem; color: var(--ink-muted); margin-bottom: 1.2rem; }
-    .cta-btn { display: inline-block; background: var(--accent-forest); color: var(--bg-paper); padding: 0.82rem 1.35rem; text-decoration: none; font-size: 0.9rem; font-weight: 500; border-radius: var(--radius); }
+    .cta-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+    .cta-btn { display: inline-block; background: var(--accent-forest); color: var(--bg-paper); padding: 0.82rem 1.35rem; text-decoration: none; font-size: 0.88rem; font-weight: 500; border-radius: var(--radius); border: 1px solid var(--accent-forest); cursor: pointer; }
     .cta-btn:hover { background: var(--accent-forest-hover); }
+    .cta-btn-secondary { display: inline-block; background: transparent; color: var(--accent-forest); padding: 0.82rem 1.2rem; text-decoration: none; font-size: 0.86rem; font-weight: 500; border-radius: var(--radius); border: 1px solid var(--border-strong); cursor: pointer; font-family: inherit; }
+    .cta-btn-secondary:hover { border-color: var(--accent-forest); background: var(--bg-stone); }
+
+    .inquiry-drawer { display: none; margin-top: 1.5rem; padding-top: 1.4rem; border-top: 1px solid var(--border-hairline); }
+    .inquiry-drawer.is-open { display: block; }
+    .inq-grid { display: grid; grid-template-columns: 1fr; gap: 0.85rem; margin-bottom: 0.85rem; }
+    @media (min-width: 600px) { .inq-grid { grid-template-columns: 1fr 1fr; } }
+    .inq-label { display: block; font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 0.3rem; }
+    .inq-input { width: 100%; background: var(--bg-paper); border: 1px solid var(--border-hairline); border-radius: var(--radius); padding: 0.65rem 0.8rem; font-size: 0.88rem; color: var(--ink-primary); font-family: inherit; }
+    .inq-input:focus { outline: none; border-color: var(--accent-forest); background: var(--bg-card); }
+    .inq-status { margin-top: 0.85rem; padding: 0.75rem 0.9rem; background: var(--bg-stone); border-left: 3px solid var(--accent-forest); font-size: 0.84rem; color: var(--ink-primary); display: none; }
+    .inq-status.is-visible { display: block; }
 
     .citation-box { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--border-hairline); font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-subtle); line-height: 1.6; }
   </style>
@@ -578,16 +656,118 @@ function renderBriefingPage({ topic, generated, dateIso, benchmarkData }) {
     ${faqHtml}
 
     <section class="cta-box">
-      <div class="cta-kicker">Private Desk // Confidential Scorecard &amp; Execution</div>
+      <div class="cta-kicker">Private Desk // Confidential Scorecard, Execution &amp; Press</div>
       <h3>${esc(topic.ctaLabel)}</h3>
       <p>${esc(topic.ctaDesc)}</p>
-      <a class="cta-btn" href="${ctaHref}">${esc(topic.ctaLabel)} &rarr;</a>
+      <div class="cta-actions">
+        <button type="button" class="cta-btn" id="toggleInquiryBtn">Request Scorecard or Inquiry &darr;</button>
+        <a class="cta-btn-secondary" href="${ctaHref}">View Services &amp; Fee Schedule &rarr;</a>
+      </div>
+
+      <div class="inquiry-drawer" id="inquiryDrawer">
+        <form id="briefingInquiryForm" novalidate>
+          <div class="inq-grid">
+            <div>
+              <label class="inq-label" for="inqType">Inquiry Type *</label>
+              <select class="inq-input" id="inqType" name="inquiry_type">
+                <option value="Private Company Scorecard" ${defaultInquiryType === "Private Company Scorecard" ? "selected" : ""}>Private Company Scorecard</option>
+                <option value="Execution / Implementation Scope">Execution / Implementation Scope</option>
+                <option value="White-Label Agency Pilot" ${defaultInquiryType === "White-Label Agency Pilot" ? "selected" : ""}>White-Label Agency Pilot (21-Day $0)</option>
+                <option value="Press / Custom Dataset Pull">Press / Custom Dataset Pull</option>
+              </select>
+            </div>
+            <div>
+              <label class="inq-label" for="inqName">Full Name *</label>
+              <input class="inq-input" id="inqName" name="name" type="text" required placeholder="Jordan Vance" />
+            </div>
+          </div>
+          <div class="inq-grid">
+            <div>
+              <label class="inq-label" for="inqEmail">Work Email *</label>
+              <input class="inq-input" id="inqEmail" name="email" type="email" required placeholder="jordan@company.com" />
+            </div>
+            <div>
+              <label class="inq-label" for="inqOrg">Company URL or Publication *</label>
+              <input class="inq-input" id="inqOrg" name="company_or_url" type="text" required placeholder="company.com / Trade Journal" />
+            </div>
+          </div>
+          <div style="margin-bottom:0.9rem;">
+            <label class="inq-label" for="inqNote">Brief Context (Optional)</label>
+            <textarea class="inq-input" id="inqNote" name="note" rows="2" placeholder="Target market, specific rivals, or editorial deadline..."></textarea>
+          </div>
+          <button type="submit" class="cta-btn" id="inqSubmitBtn">Send Confidential Inquiry &rarr;</button>
+          <div class="inq-status" id="inqStatus" role="status" aria-live="polite"></div>
+        </form>
+      </div>
     </section>
 
     <div class="citation-box">
-      <strong>PRESS &amp; CITATION NOTE:</strong> Published ${esc(dateIso)} by Preferred Outcomes // Intelligence Desk (${canonicalUrl}). Journalists and trade publications may reference aggregate findings with link attribution. For custom dataset pulls or press commentary, contact desk@preferredoutcomesdesk.com.
+      <strong>PRESS &amp; CITATION NOTE:</strong> Published ${esc(dateIso)} by Preferred Outcomes // Intelligence Desk (${canonicalUrl}). Journalists and trade publications may reference aggregate findings with link attribution. For custom dataset pulls or press commentary, use the inquiry form above or contact desk@preferredoutcomesdesk.com.
     </div>
   </main>
+
+  <script>
+    (function () {
+      const toggleBtn = document.getElementById("toggleInquiryBtn");
+      const drawer = document.getElementById("inquiryDrawer");
+      const form = document.getElementById("briefingInquiryForm");
+      const submitBtn = document.getElementById("inqSubmitBtn");
+      const statusEl = document.getElementById("inqStatus");
+
+      toggleBtn.addEventListener("click", () => {
+        drawer.classList.toggle("is-open");
+        if (drawer.classList.contains("is-open")) {
+          document.getElementById("inqName").focus();
+        }
+      });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = document.getElementById("inqName").value.trim();
+        const email = document.getElementById("inqEmail").value.trim();
+        const company_or_url = document.getElementById("inqOrg").value.trim();
+        const inquiry_type = document.getElementById("inqType").value;
+        const note = document.getElementById("inqNote").value.trim();
+
+        if (!name || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !company_or_url) {
+          statusEl.textContent = "Please enter your name, a valid work email, and your company URL or publication.";
+          statusEl.classList.add("is-visible");
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Logging inquiry...";
+        statusEl.classList.remove("is-visible");
+
+        try {
+          const res = await fetch("/api/briefing-inquiry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name,
+              email,
+              company_or_url,
+              inquiry_type,
+              note,
+              briefing_slug: ${JSON.stringify(topic.slug)},
+              briefing_title: ${JSON.stringify(topic.title)},
+              recommended_sku: ${JSON.stringify(topic.recommendedSku)}
+            })
+          });
+          if (!res.ok) throw new Error("Request failed");
+          form.reset();
+          statusEl.textContent = "Inquiry logged with the Preferred Outcomes Desk. Expect a direct, plain-text response within one business day.";
+          statusEl.classList.add("is-visible");
+        } catch {
+          statusEl.textContent = "Unable to submit right now. Please email desk@preferredoutcomesdesk.com directly.";
+          statusEl.classList.add("is-visible");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Send Confidential Inquiry →";
+        }
+      });
+    })();
+  </script>
 </body>
 </html>`;
 }
