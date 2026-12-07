@@ -116,6 +116,25 @@ async function handleInboundReplyWebhook(request, env) {
   }
 }
 
+function buildFallbackBriefingDraft({ name, companyOrUrl, inquiryType, briefingSlug, siteUrl }) {
+  const firstName = name.split(/\s+/)[0] || "there";
+  const isPress = /press|dataset/i.test(inquiryType);
+  const isPilot = /pilot|white-label/i.test(inquiryType);
+  const isExecution = /execution|implementation/i.test(inquiryType);
+  const briefingUrl = `${siteUrl}/briefings/${briefingSlug}/`;
+
+  if (isPress) {
+    return `Hi ${firstName},\n\nThanks for reaching out regarding our briefing (${briefingUrl}). You are welcome to cite any aggregate figures or charts with link attribution to Preferred Outcomes.\n\nIf you need a custom market cut, verified methodology notes, or brief analyst commentary on deadline, let me know your target angle and timing.\n\nPreferred Outcomes Desk`;
+  }
+  if (isPilot) {
+    return `Hi ${firstName},\n\nThanks for reaching out about the 21-Day White-Label Habit Test for ${companyOrUrl}. We run 1 live client seat under your agency's brand at $0 for 21 days so you can evaluate client response firsthand.\n\nYou can lock in your pilot client target here:\n${siteUrl}/onboard/?pilot=true&ref=briefing_${briefingSlug}\n\nPreferred Outcomes Desk`;
+  }
+  if (isExecution) {
+    return `Hi ${firstName},\n\nThanks for reaching out regarding ${companyOrUrl}. We deliver fixed-scope diagnostics in 24–48 hours along with concrete counter-moves and implementation scopes.\n\nReply with your primary market and top 2–3 competitors, or review our fee schedule directly here:\n${siteUrl}/#select-services\n\nPreferred Outcomes Desk`;
+  }
+  return `Hi ${firstName},\n\nThanks for requesting a private company scorecard for ${companyOrUrl}. Our desk benchmarks your visibility, competitive positioning, and 1–3 star review friction against named local rivals within 24–48 hours.\n\nYou can select your diagnostic scope directly here, or reply with your primary market and we will confirm the best fit:\n${siteUrl}/#select-services\n\nPreferred Outcomes Desk`;
+}
+
 async function handleBriefingInquiry(request, env) {
   try {
     const body = await request.json();
@@ -163,8 +182,14 @@ Return strict JSON: {"draft":"..."}
 INQUIRY:
 ${summaryBlock}`;
 
-    const aiRes = await callGeminiJSON(env.GEMINI_API_KEY, prompt);
-    const draftedReply = (aiRes.draft || "").trim();
+    const aiRes = await callAIJSON(env, prompt);
+    const draftedReply = (aiRes.draft || "").trim() || buildFallbackBriefingDraft({
+      name,
+      companyOrUrl,
+      inquiryType,
+      briefingSlug,
+      siteUrl
+    });
 
     // 1. Log prospect in D1 as 'replied' so cold outreach never double-emails them
     await env.DB.prepare(
@@ -197,8 +222,8 @@ ${summaryBlock}`;
       html: `<div style="font-family:-apple-system,BlinkMacSystemFont,Inter,sans-serif;max-width:600px;color:#141413;">
         <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#14362B;font-weight:700;">PREFERRED OUTCOMES // BRIEFING INQUIRY (${escapeHtml(inquiryType)})</div>
         <div style="background:#F6F5F0;border-left:3px solid #14362B;padding:12px;font-size:13px;white-space:pre-wrap;margin:14px 0;">${escapeHtml(summaryBlock)}</div>
-        <div style="font-size:12px;font-weight:700;color:#14362B;margin-bottom:6px;">PROPOSED AI DRAFT:</div>
-        <div style="background:#FFFFFF;border:1px solid #D8D4C8;padding:12px;font-size:13px;white-space:pre-wrap;margin-bottom:18px;">${escapeHtml(draftedReply || "(No draft generated — open Desk to reply manually)")}</div>
+        <div style="font-size:12px;font-weight:700;color:#14362B;margin-bottom:6px;">PROPOSED DRAFT:</div>
+        <div style="background:#FFFFFF;border:1px solid #D8D4C8;padding:12px;font-size:13px;white-space:pre-wrap;margin-bottom:18px;">${escapeHtml(draftedReply)}</div>
         <p>
           <a href="${approveUrl}" style="display:inline-block;background:#14362B;color:#FAF9F6;padding:11px 18px;text-decoration:none;font-weight:600;font-size:13px;margin-right:10px;">1-Tap Approve &amp; Send &rarr;</a>
           <a href="${deskUrl}" style="display:inline-block;background:#EAE6DA;color:#14362B;padding:11px 16px;text-decoration:none;font-weight:600;font-size:13px;">Edit / Re-Draft in Desk</a>
@@ -224,7 +249,7 @@ Subject: ${subject}
 Body:
 ${bodyText}`;
 
-  const aiRes = await callGeminiJSON(env.GEMINI_API_KEY, prompt);
+  const aiRes = await callAIJSON(env, prompt);
   const intent = ["HOT_READY", "WARM_SEND_IT", "QUESTION", "NOT_NOW", "UNSUBSCRIBE", "OTHER"].includes(aiRes.intent)
     ? aiRes.intent
     : "OTHER";
@@ -292,17 +317,20 @@ async function handleOneTapApprove(url, env) {
   if (row.status === "sent") {
     return new Response(`<html><body style="font-family:sans-serif;padding:40px;background:#FAF9F6;color:#14362B;"><h2>Already Sent</h2><p>Your reply to ${escapeHtml(row.from_email)} was already dispatched.</p></body></html>`, { headers: { "Content-Type": "text/html" } });
   }
+  if (!row.drafted_reply || !row.drafted_reply.trim()) {
+    return new Response(`<html><body style="font-family:sans-serif;padding:40px;background:#FAF9F6;color:#14362B;"><h2>Draft Empty</h2><p>No draft text is attached to this inquiry. Please open <a href="/desk/">/desk/</a> to write and send your reply.</p></body></html>`, { status: 400, headers: { "Content-Type": "text/html" } });
+  }
 
   await sendResendPlainText(env, {
     from: OUTREACH_FROM,
     to: row.from_email,
     subject: row.subject?.startsWith("Re:") ? row.subject : `Re: ${row.subject || "Quick follow-up"}`,
-    text: row.drafted_reply || ""
+    text: row.drafted_reply
   });
   await env.DB.prepare(`UPDATE inbound_replies SET status = 'sent' WHERE reply_id = ?`).bind(row.reply_id).run();
   await logDeskEvent(env.DB, "reply_approved", row.from_email, `1-tap approved & sent reply to ${row.from_email}`);
 
-  return new Response(`<html><body style="font-family:sans-serif;padding:40px;background:#FAF9F6;color:#14362B;"><h2>Approved &amp; Dispatched</h2><p>Plain-text reply sent to <strong>${escapeHtml(row.from_email)}</strong> from desk@preferredoutcomesdesk.com.</p></body></html>`, { headers: { "Content-Type": "text/html" } });
+  return new Response(`<html><body style="font-family:sans-serif;padding:40px;background:#FAF9F6;color:#14362B;"><h2>Approved &amp; Dispatched</h2><p>Reply sent to <strong>${escapeHtml(row.from_email)}</strong> from desk@preferredoutcomesdesk.com.</p></body></html>`, { headers: { "Content-Type": "text/html" } });
 }
 
 function appendDynamicLineItems(form, serviceKeys, locationCount = 1) {
@@ -695,7 +723,6 @@ async function handleGetOnboardSession(url, env) {
     created_at: w.created_at
   }));
 
-  // Pull saved agency brand accent & paired services from the most recent workspace
   let savedAccent = "#14362B";
   let savedAgencyServices = "";
   if (existingWs && existingWs.length > 0) {
@@ -912,6 +939,8 @@ async function handleApproveReply(request, env) {
   if (!row) return jsonResponse({ error: "Not found" }, 404);
 
   const finalBody = (edited_draft || row.drafted_reply || "").trim();
+  if (!finalBody) return jsonResponse({ error: "Reply body cannot be empty." }, 400);
+
   await sendResendPlainText(env, {
     from: OUTREACH_FROM,
     to: row.from_email,
@@ -935,7 +964,7 @@ Previous Draft: ${row.drafted_reply}
 Founder Feedback: ${feedback}
 Return strict JSON: {"draft":"..."}`;
 
-  const aiRes = await callGeminiJSON(env.GEMINI_API_KEY, prompt);
+  const aiRes = await callAIJSON(env, prompt);
   const revised = (aiRes.draft || row.drafted_reply || "").trim();
   await env.DB.prepare(`UPDATE inbound_replies SET drafted_reply = ? WHERE reply_id = ?`).bind(revised, reply_id).run();
   return jsonResponse({ ok: true, draft: revised });
@@ -952,25 +981,56 @@ async function handleGetPartners(env) {
   return jsonResponse({ partners: results || [] });
 }
 
-// --- HELPERS ---
-async function callGeminiJSON(apiKey, prompt) {
-  if (!apiKey) return {};
+// --- HELPERS (GEMINI -> OPENAI FALLBACK) ---
+function parseJsonSafely(raw) {
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
-      })
-    });
-    if (!res.ok) return {};
-    const data = await res.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    return JSON.parse(raw);
-  } catch (e) {
+    const cleaned = String(raw || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    return JSON.parse(cleaned || "{}");
+  } catch {
     return {};
   }
+}
+
+async function callAIJSON(env, prompt) {
+  if (env.GEMINI_API_KEY) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const parsed = parseJsonSafely(data?.candidates?.[0]?.content?.parts?.[0]?.text);
+        if (parsed && Object.keys(parsed).length > 0) return parsed;
+      }
+    } catch {}
+  }
+
+  if (env.OPENAI_API_KEY) {
+    try {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.OPENAI_API_KEY.trim()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "gpt-4.1-mini",
+          temperature: 0.3,
+          response_format: { type: "json_object" },
+          messages: [{ role: "user", content: prompt }]
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const parsed = parseJsonSafely(data?.choices?.[0]?.message?.content);
+        if (parsed && Object.keys(parsed).length > 0) return parsed;
+      }
+    } catch {}
+  }
+
+  return {};
 }
 
 async function logDeskEvent(db, eventType, entityName, summary, metadata = null) {
