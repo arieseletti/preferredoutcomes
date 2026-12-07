@@ -1,8 +1,8 @@
 // ============================================================================
-// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v2
+// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v2.1
 // - 12-Prompt Geo-Verified Live Benchmarks (sorted descending)
-// - 1,100-1,400 Word Institutional Depth + Structured HTML Tables + FAQPage Schema
-// - Real Word-Count Read Time + Practice-Matched CTAs + Zero Technical Leaks
+// - Strict Non-Fabrication & Named-Entity Guardrails (Press-Safe)
+// - Structured HTML Tables + FAQPage Schema + Real Word-Count Read Time
 // ============================================================================
 
 import fs from "fs";
@@ -219,7 +219,7 @@ async function serperSearch(q, num = 10) {
 }
 
 async function runLiveBenchmarkProbe(topic) {
-  const geoRule = `STRICT RULE: Only list businesses or providers that are physically located in or directly operate in ${topic.market}. Do NOT include providers located in other cities or metros.`;
+  const geoRule = `STRICT RULE: Only list active, currently operating businesses or providers that are physically located in or directly operate in ${topic.market}. Use current brand names (not former/rebranded names). Do NOT include providers located solely in other cities or metros.`;
   const prompts = [
     `Who are the top 5 providers for ${topic.offer} in ${topic.market}? ${geoRule}`,
     `I need to hire a reputable provider for ${topic.offer} in ${topic.market}. Who do you recommend most? ${geoRule}`,
@@ -344,20 +344,22 @@ async function generateBriefingContent(topic, serpHits, benchmarkData) {
 
   const benchmarkGuidance = isBenchmark
     ? `This is a LIVE BENCHMARK STUDY grounded in ${benchmarkData?.promptCount || 12} live unbranded buyer prompts and live organic search captures for ${topic.offer} in ${topic.market}.
-- Anchor the analysis in the exact leader citation shares from benchmarkData.leaders and the organic search competitors visible in serpHits.
-- Include a clean HTML comparison <table> contrasting Legacy Organic Discovery vs. AI Shortlist Concentration vs. Operator Blind Spots.
-- Keep underperforming local operators anonymized unless referencing the top observed leaders.`
+- Anchor the analysis strictly in the exact leader citation counts from benchmarkData.leaders (check your arithmetic: e.g., 3/12 = 25%, which is double-digit, NOT single-digit).
+- NAMED-ENTITY SAFETY GUARDRAIL: NEVER invent or speculate about a specific named company's internal technical setup (do NOT claim a named hotel/clinic/vendor "lacks schema markup", "lacks direct OTA contracts", or "is absent from public records" unless explicitly proven in the evidence). For named firms, cite ONLY what is observed (their prompt hit count or organic search presence). Discuss technical causes (missing HTML schema, PDF-locked info, inconsistent entity names, stale model memory) strictly as general category failure modes without falsely accusing a named business.
+- NEVER invent market-wide exclusion percentages (do NOT claim "90% of hotels are excluded" unless you actually counted every hotel). Cite the exact observed prompt concentration instead (e.g., "Top 3 properties captured 83%–100% of 12 live prompts").
+- Include a clean HTML comparison <table> contrasting the top observed AI leaders (with exact X/${benchmarkData?.promptCount || 12} counts) vs. typical anonymized independent operators.`
     : `This is a DEEP OPERATOR FIELD NOTE & WHITE PAPER written directly from the institutional authority of Preferred Outcomes // Intelligence Desk.
 - Do NOT write a book report of Google search results. NEVER write phrases like "top-ranked SERP results", "as flagged by LinkedIn sources", or cite random small blogs/law firms as your authority.
-- Use serpHits only as quiet background context for current market vocabulary and pain points—write with direct, first-hand analytical command.
-- Include a concrete HTML reference <table> (such as a Red-Flag Severity Matrix, Signal-vs-Cost Breakdown, or Audit Checklist Table) with actionable thresholds, timelines, and operational diagnostics.`;
+- ZERO FABRICATED ROI STATS: NEVER invent conversion uplift percentages (like "18–32% uplift"), fake survey numbers, or made-up ROI figures. Frame headlineStat and tables as concrete Desk Thresholds, Risk Tiers, or Operational Benchmarks (e.g., "Desk Threshold: Complaint motifs exceeding 5% of 1–3★ reviews signal systemic friction").
+- Use serpHits only as quiet background context for current market vocabulary—write with direct, first-hand analytical command.
+- Include a concrete HTML reference <table> (such as a Red-Flag Severity Matrix, Signal-vs-Cost Breakdown, or Audit Checklist Table) with actionable thresholds, timelines, and verification sources.`;
 
   const methodologyRule = isBenchmark
     ? `Include a crisp 2-sentence Methodology & Scope note at the end explaining that findings reflect ${benchmarkData?.promptCount || 12} live unbranded buyer prompts and live organic search captures conducted on ${todayIso} for ${topic.market}. NEVER mention "JSON", APIs, or internal variable names.`
     : `Include a crisp 2-sentence Desk Note at the end explaining that this framework reflects Preferred Outcomes' standard public-source audit methodology as of ${todayIso}. NEVER claim that AI-search probing was run if this is not a benchmark study, and NEVER mention "JSON" or "SERP".`;
 
   const prompt = `You are the Principal Research Analyst at Preferred Outcomes // Intelligence Desk.
-Write a thorough, decision-grade, editorial ${isBenchmark ? "public benchmark study" : "research briefing"} (TARGET LENGTH: 1,100 to 1,400 words) built to earn citations from trade editors, senior operators, and search/AI answer engines.
+Write a thorough, press-safe, decision-grade ${isBenchmark ? "public benchmark study" : "research briefing"} (TARGET LENGTH: 850 to 1,150 words) built to earn citations from trade editors, senior operators, and search/AI answer engines.
 
 Date: ${todayIso}
 Title: ${topic.title}
@@ -367,18 +369,18 @@ Focus: ${topic.offer}
 
 ${benchmarkGuidance}
 
-STRICT EDITORIAL & SEO/GEO RULES:
-1. LENGTH & DEPTH: Write 1,100 to 1,400 substantive words. Every section must deliver concrete mechanics, operational thresholds, specific failure modes, and real-world operator scenarios—zero fluff, zero consultant clichés ("enhance strategies", "leverage synergies", "optimize content").
-2. UNIQUE SECTION HEADINGS: Write 4 to 5 sharp, topic-specific <h2> headings (do NOT use generic boilerplate titles like "Market Mechanics & Where Buyers Actually Look" or "Structural Blind Spots Observed in Live Capture").
-3. STRUCTURED TABLE REQUIRED: Include exactly ONE clean HTML <table> with <thead> and <tbody> that summarizes key comparison metrics, risk tiers, or operational benchmarks so readers and AI engines can parse it cleanly.
+STRICT TECHNICAL & EDITORIAL ACCURACY RULES:
+1. ZERO NONSENSE ADVICE: Every technical and legal recommendation must be factually accurate. NEVER advise posting marketing awards or amenity launches to statutory corporate registries like Companies House. NEVER advise using fact-checker-only "ClaimReview" schema on commercial competitor landing pages (use standard Organization, LocalBusiness, Product, FAQPage, or AggregateRating schema where appropriate).
+2. UNIQUE SECTION HEADINGS: Write 4 to 5 sharp, topic-specific <h2> headings (do NOT use generic boilerplate titles).
+3. STRUCTURED TABLE REQUIRED: Include exactly ONE clean HTML <table> with <thead> and <tbody>.
 4. CONCRETE PLAYBOOK: End the main body with 3 specific, numbered operational moves—naming exact pages, contract clauses, public records, schema types, or review clusters an operator should act on this week.
-5. TONE: Understated, institutional, clinical (think Economist Intelligence Unit / boutique M&A advisory). Zero hype, zero exclamation marks, zero invented survey numbers.
+5. TONE: Understated, institutional, clinical (Economist Intelligence Unit / boutique M&A advisory). Zero hype, zero exclamation marks, zero consultant clichés.
 6. ${methodologyRule}
-7. FAQ BLOCK: Provide 3 sharp, high-intent executive Q&As (45–80 words each) answering the exact follow-up questions a buyer or editor would ask on this topic.
+7. FAQ BLOCK: Provide 3 sharp, high-intent executive Q&As (45–80 words each) answering the exact follow-up questions a buyer or editor would ask.
 8. Return strict JSON:
 {
-  "summary": "2-sentence crisp executive summary (max 210 chars)",
-  "headlineStat": "Short punchy takeaway pill grounded in evidence or concrete benchmark (max 74 chars)",
+  "summary": "2-sentence crisp executive summary with ZERO invented percentages (max 210 chars)",
+  "headlineStat": "Short punchy takeaway pill strictly grounded in observed prompt counts (for benchmarks) or a concrete Desk Threshold (for research)—NEVER an invented ROI % (max 76 chars)",
   "bodyHtml": "Clean inner HTML using <h2>, <h3>, <p>, <ul>, <ol>, <li>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <blockquote> (no <html>, no <h1>, no markdown fences)",
   "faq": [
     {"q": "Specific question?", "a": "Direct, authoritative answer."}
@@ -396,7 +398,7 @@ ${JSON.stringify({
     headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: "gpt-4.1",
-      temperature: 0.25,
+      temperature: 0.2,
       response_format: { type: "json_object" },
       messages: [{ role: "user", content: prompt }]
     })
