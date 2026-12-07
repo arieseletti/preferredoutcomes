@@ -167,6 +167,28 @@
       display: inline;
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      flex-shrink: 0;
+    }
+
+    .header-nav-link {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      transition: color 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .header-nav-link:hover {
+      color: var(--accent-forest);
+    }
+
     @media (max-width: 640px) {
       .wordmark {
         font-size: 0.92rem;
@@ -179,6 +201,12 @@
       }
       .wordmark-desk {
         font-size: 0.66rem;
+      }
+      .header-actions {
+        gap: 0.8rem;
+      }
+      .header-nav-link {
+        font-size: 0.64rem;
       }
     }
 
@@ -1357,7 +1385,10 @@
       <a href="#" class="wordmark" aria-label="Preferred Outcomes Intelligence Desk">
         <span class="wordmark-desktop">PREFERRED OUTCOMES</span><span class="wordmark-mobile">P/O</span><span class="wordmark-sep">//</span><span class="wordmark-desk">INTELLIGENCE DESK</span>
       </a>
-      <a href="#select-services" class="header-cta">Select Services &rarr;</a>
+      <div class="header-actions">
+        <a href="/briefings/" class="header-nav-link">Briefings</a>
+        <a href="#select-services" class="header-cta">Select Services &rarr;</a>
+      </div>
     </div>
   </header>
 
@@ -1601,6 +1632,8 @@
           <a href="mailto:desk@preferredoutcomes.org" class="footer-link">desk@preferredoutcomes.org</a>
           <span aria-hidden="true">&middot;</span>
           <a href="mailto:support@preferredoutcomes.org" class="footer-link">support@preferredoutcomes.org</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="/briefings/" class="footer-link">Briefings</a>
           <span aria-hidden="true">&middot;</span>
           <a href="/privacy/" class="footer-link">Privacy</a>
           <span aria-hidden="true">&middot;</span>
@@ -2499,18 +2532,9 @@
           `;
         }
 
-        if (calc.hasLicenseInquiry) {
-          totalsHtml += `
-            <div class="total-row">
-              <span>Turnkey Engine Licensing</span>
-              <span class="total-value">By Inquiry</span>
-            </div>
-          `;
-        }
-
         summaryBodyEl.innerHTML = `
           ${sectionsHtml}
-          <div class="summary-totals">${totalsHtml}</div>
+          ${totalsHtml ? `<div class="summary-totals">${totalsHtml}</div>` : ''}
           ${noticeHtml}
         `;
       }
