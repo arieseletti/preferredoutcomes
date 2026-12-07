@@ -2,14 +2,14 @@ name: PO Press & Trade Journal Outreach
 
 on:
   schedule:
-    # Weekdays at 14:30 UTC (9:30 AM EST) — sends up to 4 unsent press data notes/day
+    # Weekdays at 14:30 UTC (9:30 AM EST) — live sending auto-unlocks Dec 14
     - cron: '30 14 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
-        description: 'dry_run (preview emails in log) or live (send via Resend)'
+        description: 'dry_run (preview emails in log) or live (send via Resend after Dec 14)'
         required: true
-        default: 'live'
+        default: 'dry_run'
         type: choice
         options:
           - dry_run
