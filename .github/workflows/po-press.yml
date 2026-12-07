@@ -1,0 +1,63 @@
+name: PO Press & Trade Journal Outreach
+
+on:
+  schedule:
+    # Weekdays at 14:30 UTC (9:30 AM EST) — sends up to 4 unsent press data notes/day
+    - cron: '30 14 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry_run (preview emails in log) or live (send via Resend)'
+        required: true
+        default: 'live'
+        type: choice
+        options:
+          - dry_run
+          - live
+      daily_cap:
+        description: 'Max editors to email in this run (1-10)'
+        required: true
+        default: '4'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: po-press-run
+  cancel-in-progress: false
+
+jobs:
+  send-press-notes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run Press Outreach
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          PRESS_MODE: ${{ github.event.inputs.mode || 'live' }}
+          PRESS_DAILY_CAP: ${{ github.event.inputs.daily_cap || '4' }}
+        run: node scripts/po-press.mjs "$PRESS_MODE" "$PRESS_DAILY_CAP"
+
+      - name: Commit Sent Press Log
+        run: |
+          git config user.name "PO Press Bot"
+          git config user.email "bot@preferredoutcomes.org"
+          git add config/press-sent.json || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Log sent press data notes"
+            git push origin main
+          else
+            echo "No new press sends to log."
+          fi
