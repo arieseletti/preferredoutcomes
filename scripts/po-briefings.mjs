@@ -1,6 +1,6 @@
 // ============================================================================
-// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v3.0
-// - 12-Prompt Live Benchmarks + Live Serper Entity Verification (Zero Closed/Stale/Wrong-City Names)
+// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v3.1
+// - 12-Prompt Live Benchmarks + Live Serper Entity Verification
 // - Plain-Text FAQ Sanitization (Zero Raw <code> Tags)
 // - Inline Scorecard / Press / Execution Inquiry Form -> POST /api/briefing-inquiry
 // ============================================================================
@@ -221,7 +221,6 @@ async function serperSearch(q, num = 10) {
 async function verifyLeadersLive(candidates, topic) {
   if (!candidates.length) return { verified: [], staleDetected: [] };
 
-  // Pull live search snippets for each candidate to verify active status, current name, and metro
   const checks = await Promise.all(candidates.map(async (c) => {
     const hits = await serperSearch(`"${c.name}" ${topic.market}`, 3);
     return {
@@ -756,7 +755,7 @@ function renderBriefingPage({ topic, generated, dateIso, benchmarkData }) {
           });
           if (!res.ok) throw new Error("Request failed");
           form.reset();
-          statusEl.textContent = "Inquiry logged with the Preferred Outcomes Desk. Expect a direct, plain-text response within one business day.";
+          statusEl.textContent = "Inquiry logged with the Preferred Outcomes Desk. Expect a direct response within one business day.";
           statusEl.classList.add("is-visible");
         } catch {
           statusEl.textContent = "Unable to submit right now. Please email desk@preferredoutcomesdesk.com directly.";
