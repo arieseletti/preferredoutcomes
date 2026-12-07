@@ -2,7 +2,7 @@
 // PREFERRED OUTCOMES // INTELLIGENCE DESK — CLOUDFLARE WORKER
 // Dynamic Stripe Pricing + 35% Multi-Location + White-Label Isolation
 // + Self-Serve Multi-Seat & Seat-Limit Upsells + 21-Day Pilot + Partner ?ref=
-// + Gmail Inbound Bridge + 1-Tap Phone Approve
+// + Gmail Inbound Bridge + Briefing Inquiries + 1-Tap Phone Approve
 // ============================================================================
 
 const OUTREACH_FROM = "Preferred Outcomes Desk <desk@preferredoutcomesdesk.com>";
@@ -66,6 +66,7 @@ export default {
     if (url.pathname === "/api/onboard/submit" && request.method === "POST") return handleSubmitOnboard(request, env);
     if (url.pathname === "/api/onboard/upgrade" && request.method === "POST") return handleOnboardUpgrade(request, env);
     if (url.pathname === "/api/onboard/pilot" && request.method === "POST") return handlePilotOnboard(request, env);
+    if (url.pathname === "/api/briefing-inquiry" && request.method === "POST") return handleBriefingInquiry(request, env);
 
     // Inbound Gmail Apps Script Bridge + 1-Tap Phone Approval Link
     if (url.pathname === "/api/inbound/reply" && request.method === "POST") return handleInboundReplyWebhook(request, env);
@@ -112,6 +113,102 @@ async function handleInboundReplyWebhook(request, env) {
     return jsonResponse({ ok: true });
   } catch (e) {
     return jsonResponse({ error: "Inbound processing failed" }, 500);
+  }
+}
+
+async function handleBriefingInquiry(request, env) {
+  try {
+    const body = await request.json();
+    const name = String(body.name || "").trim().slice(0, 120);
+    const email = extractEmailAddress(body.email);
+    const companyOrUrl = String(body.company_or_url || "").trim().slice(0, 180);
+    const inquiryType = String(body.inquiry_type || "Private Company Scorecard").trim().slice(0, 80);
+    const note = String(body.note || "").trim().slice(0, 1500);
+    const briefingSlug = String(body.briefing_slug || "").trim().slice(0, 120);
+    const briefingTitle = String(body.briefing_title || "Preferred Outcomes Briefing").trim().slice(0, 220);
+    const recommendedSku = String(body.recommended_sku || "svc-mirror-audit").trim().slice(0, 64);
+
+    if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !companyOrUrl) {
+      return jsonResponse({ error: "Missing required fields." }, 400);
+    }
+
+    const siteUrl = env.SITE_URL || "https://preferredoutcomes.org";
+    const ownerEmail = (env.OWNER_EMAIL || "desk@preferredoutcomesdesk.com").trim();
+    const replyId = crypto.randomUUID();
+    const approvalToken = crypto.randomUUID();
+    const isPress = /press|dataset/i.test(inquiryType);
+    const isPilot = /pilot|white-label/i.test(inquiryType);
+    const intent = isPress ? "QUESTION" : "HOT_READY";
+
+    const subject = `Re: ${inquiryType} — ${companyOrUrl}`;
+    const summaryBlock = [
+      `Inquiry Type: ${inquiryType}`,
+      `From: ${name} <${email}>`,
+      `Company / Publication: ${companyOrUrl}`,
+      `Source Briefing: ${briefingTitle} (${siteUrl}/briefings/${briefingSlug}/)`,
+      note ? `Note: ${note}` : ""
+    ].filter(Boolean).join("\n");
+
+    const routingHint = isPress
+      ? `Confirm they may cite aggregate figures with link attribution to ${siteUrl}/briefings/${briefingSlug}/ and offer custom dataset pulls or brief analyst commentary.`
+      : isPilot
+        ? `Offer the 21-Day White-Label Habit Test ($0, 1 client seat) and include the direct onboarding link: ${siteUrl}/onboard/?pilot=true&ref=briefing_${briefingSlug}`
+        : `Acknowledge their inquiry for ${companyOrUrl}, confirm 24–48h turnaround for their private scorecard or fixed-scope execution brief, and include ${siteUrl}/#select-services (or ask 1 crisp scoping question if they requested custom execution).`;
+
+    const prompt = `You are the Principal Analyst at Preferred Outcomes // Intelligence Desk.
+Draft a concise, understated, plain-text reply (65 to 95 words MAX, zero hype, zero exclamation marks, signed "Preferred Outcomes Desk").
+${routingHint}
+Return strict JSON: {"draft":"..."}
+
+INQUIRY:
+${summaryBlock}`;
+
+    const aiRes = await callGeminiJSON(env.GEMINI_API_KEY, prompt);
+    const draftedReply = (aiRes.draft || "").trim();
+
+    // 1. Log prospect in D1 as 'replied' so cold outreach never double-emails them
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO outreach_prospects (prospect_id, study_batch_slug, company_name, website_url, contact_name, contact_email, recommended_service_id, outreach_status, reply_sentiment)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'replied', 'briefing_inquiry')`
+    ).bind(
+      `inq_${crypto.randomUUID().slice(0, 12)}`,
+      briefingSlug || null,
+      companyOrUrl,
+      companyOrUrl.startsWith("http") ? companyOrUrl : null,
+      name,
+      email,
+      recommendedSku
+    ).run().catch(() => {});
+
+    // 2. Store in inbound_replies so it appears in /desk/ and supports 1-Tap Approve
+    await env.DB.prepare(
+      `INSERT INTO inbound_replies (reply_id, from_email, subject, body_text, intent, drafted_reply, approval_token, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending_approval')`
+    ).bind(replyId, email, subject, summaryBlock, intent, draftedReply, approvalToken).run();
+
+    await logDeskEvent(env.DB, "briefing_inquiry", companyOrUrl, `${inquiryType} from ${name} (${email}) via /briefings/${briefingSlug}/`);
+
+    // 3. Send 1-Tap Phone Approval email to OWNER_EMAIL
+    const approveUrl = `${siteUrl}/api/approve?token=${encodeURIComponent(approvalToken)}`;
+    const deskUrl = `${siteUrl}/desk/`;
+    await sendResendEmail(env, {
+      to: ownerEmail,
+      subject: `[BRIEFING INQUIRY: ${inquiryType}] ${companyOrUrl} (${name})`,
+      html: `<div style="font-family:-apple-system,BlinkMacSystemFont,Inter,sans-serif;max-width:600px;color:#141413;">
+        <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#14362B;font-weight:700;">PREFERRED OUTCOMES // BRIEFING INQUIRY (${escapeHtml(inquiryType)})</div>
+        <div style="background:#F6F5F0;border-left:3px solid #14362B;padding:12px;font-size:13px;white-space:pre-wrap;margin:14px 0;">${escapeHtml(summaryBlock)}</div>
+        <div style="font-size:12px;font-weight:700;color:#14362B;margin-bottom:6px;">PROPOSED AI DRAFT:</div>
+        <div style="background:#FFFFFF;border:1px solid #D8D4C8;padding:12px;font-size:13px;white-space:pre-wrap;margin-bottom:18px;">${escapeHtml(draftedReply || "(No draft generated — open Desk to reply manually)")}</div>
+        <p>
+          <a href="${approveUrl}" style="display:inline-block;background:#14362B;color:#FAF9F6;padding:11px 18px;text-decoration:none;font-weight:600;font-size:13px;margin-right:10px;">1-Tap Approve &amp; Send &rarr;</a>
+          <a href="${deskUrl}" style="display:inline-block;background:#EAE6DA;color:#14362B;padding:11px 16px;text-decoration:none;font-weight:600;font-size:13px;">Edit / Re-Draft in Desk</a>
+        </p>
+      </div>`
+    });
+
+    return jsonResponse({ ok: true });
+  } catch (e) {
+    return jsonResponse({ error: "Inquiry submission failed." }, 500);
   }
 }
 
