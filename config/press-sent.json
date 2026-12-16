@@ -30,5 +30,37 @@
     "study_slug": "ai-search-visibility-boutique-hotels-london",
     "subject": "Data: Soho Hotel hits 100% AI shortlist presence",
     "sent_at": "2026-12-15T11:34:58.112Z"
+  },
+  {
+    "id": "press_bh_eamonn",
+    "publication": "Boutique Hotelier",
+    "email": "eamonn.crowe@itp.com",
+    "study_slug": "ai-search-visibility-boutique-hotels-london",
+    "subject": "Data: Soho Hotel tops AI shortlists, others at zero",
+    "sent_at": "2026-12-16T07:05:00.741Z"
+  },
+  {
+    "id": "press_hosp_au_annabelle",
+    "publication": "Hospitality Magazine Australia",
+    "email": "acloros@intermedia.com.au",
+    "study_slug": "ai-search-visibility-boutique-hotels-london",
+    "subject": "Data: Soho Hotel tops AI shortlists at 100% visibility",
+    "sent_at": "2026-12-16T07:05:03.862Z"
+  },
+  {
+    "id": "press_diq_endeavor",
+    "publication": "DentistryIQ / Dental Economics",
+    "email": "dentalpress@endeavorb2b.com",
+    "study_slug": "ai-search-gap-cosmetic-dentistry-austin",
+    "subject": "Data: Top 4 Austin clinics in only 25–33% buyer shortlists",
+    "sent_at": "2026-12-16T07:05:08.133Z"
+  },
+  {
+    "id": "press_drbicuspid",
+    "publication": "DrBicuspid.com",
+    "email": "editorial@drbicuspid.com",
+    "study_slug": "ai-search-gap-cosmetic-dentistry-austin",
+    "subject": "Data: Top 4 Austin clinics in only 25–33% buyer shortlists",
+    "sent_at": "2026-12-16T07:05:11.043Z"
   }
 ]
