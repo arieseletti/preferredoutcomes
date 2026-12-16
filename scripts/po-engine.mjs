@@ -3,12 +3,15 @@
 // Practices I & II: Serper (Web + Maps + 1-3★ Reviews) + Geo-Locked AI Probing
 // Practice III: Global OSINT Due Diligence (Split Employer vs. Acquisition/Site)
 // + Domain-First GBP Matching + Exhibit Sync + 2-Pass Self-Healing Audit Loop
-// + Delivery Gate + Mon 06:00 Local
+// + 2-Layer Zero-Bounce Gate (DNS/MX + MillionVerifier) + 60/30/10 Ratio
+// + Holiday Agency Trickle (Dec 19 - Jan 4) + Delivery Gate + Mon 06:00 Local
 // ============================================================================
+
+import dns from "dns/promises";
 
 const {
   OPENAI_API_KEY, GEMINI_API_KEY, SERPER_API_KEY, RESEND_API_KEY,
-  CF_ACCOUNT_ID, CF_D1_DATABASE_ID, CF_API_TOKEN
+  MILLIONVERIFIER_API_KEY, CF_ACCOUNT_ID, CF_D1_DATABASE_ID, CF_API_TOKEN
 } = process.env;
 
 const SITE_URL = "https://preferredoutcomes.org";
@@ -17,11 +20,12 @@ const SITE_URL = "https://preferredoutcomes.org";
 const OUTREACH_START_DATE = "2026-12-14";
 const HOLIDAY_PAUSE_START = "2026-12-19";
 const PHASE_B_START_DATE  = "2027-01-05";
+const HOLIDAY_AGENCY_CAP  = 4;
 
 const SENDER_FLEET = [
   {
     from: "Preferred Outcomes Desk <desk@preferredoutcomesdesk.com>",
-    dailyCap: 12,
+    dailyCap: 6, // 6 B2B + 4 Press = 10/day combined max during warmup
     segments: { agency: 0.60, local_operator: 0.30, breakout: 0.10 }
   }
 ];
@@ -48,10 +52,18 @@ function getOutreachState(now = new Date()) {
   const iso = now.toISOString().slice(0, 10);
   const day = now.getUTCDay();
   if (iso < OUTREACH_START_DATE) return { active: false, reason: "warmup_gate" };
-  if (iso >= HOLIDAY_PAUSE_START && iso < PHASE_B_START_DATE) return { active: false, reason: "holiday_hold" };
   if (day === 0 || day === 6) return { active: false, reason: "weekend_rest" };
+  if (iso >= HOLIDAY_PAUSE_START && iso < PHASE_B_START_DATE) {
+    return {
+      active: true,
+      phase: "phase_a_dec",
+      holidayAgencyOnly: true,
+      capOverride: HOLIDAY_AGENCY_CAP,
+      reason: "holiday_agency_trickle"
+    };
+  }
   const phase = iso >= PHASE_B_START_DATE ? "phase_b_q1" : "phase_a_dec";
-  return { active: true, phase };
+  return { active: true, phase, holidayAgencyOnly: false, capOverride: null, reason: "live_window" };
 }
 
 function pickVariant(variants) {
@@ -154,6 +166,60 @@ async function logDeskEvent(eventType, entityName, summary, metadata = null) {
     );
   } catch (e) {
     console.warn(`[DeskEvent] Skipped log: ${e.message}`);
+  }
+}
+
+// ============================================================================
+// 0. 2-LAYER ZERO-BOUNCE GATE (FREE DNS/MX + MILLIONVERIFIER V3)
+// ============================================================================
+async function verifyEmailPreSend(email) {
+  const clean = String(email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
+    return { ok: false, status: "bounced_blocked", reason: "invalid_syntax", mxProvider: "unknown" };
+  }
+
+  const domain = clean.split("@")[1];
+  let mxProvider = "other";
+  try {
+    const mxRecords = await dns.resolveMx(domain);
+    if (!mxRecords || mxRecords.length === 0) {
+      return { ok: false, status: "bounced_blocked", reason: "no_mx_records", mxProvider: "none" };
+    }
+    const exchanges = mxRecords.map((m) => String(m.exchange || "").toLowerCase()).join(" ");
+    if (/(google\.com|googlemail\.com|aspmx\.l\.google)/i.test(exchanges)) mxProvider = "google";
+    else if (/(outlook\.com|protection\.outlook|microsoft\.com)/i.test(exchanges)) mxProvider = "microsoft";
+  } catch {
+    return { ok: false, status: "bounced_blocked", reason: "mx_lookup_failed", mxProvider: "none" };
+  }
+
+  const mvKey = (MILLIONVERIFIER_API_KEY || "").trim();
+  if (!mvKey) {
+    console.warn(`[BounceGate] MILLIONVERIFIER_API_KEY not set — passing ${clean} on DNS/MX only.`);
+    return { ok: true, status: "ok", reason: "mx_only_fallback", mxProvider };
+  }
+
+  try {
+    const mvUrl = `https://api.millionverifier.com/api/v3/?api=${encodeURIComponent(mvKey)}&email=${encodeURIComponent(clean)}&timeout=10`;
+    const res = await fetch(mvUrl, { signal: AbortSignal.timeout(12000) });
+    if (!res.ok) {
+      console.warn(`[BounceGate] MillionVerifier HTTP ${res.status} for ${clean} — skipping safely.`);
+      return { ok: false, status: "queued", reason: `mv_http_${res.status}`, mxProvider, transient: true };
+    }
+    const data = await res.json();
+    const result = String(data.result || "").toLowerCase();
+    const sub = String(data.subresult || "").toLowerCase();
+
+    if (result === "ok") {
+      return { ok: true, status: "ok", reason: sub || "ok", mxProvider };
+    }
+    if (result === "invalid" || result === "disposable") {
+      return { ok: false, status: "bounced_blocked", reason: `${result}:${sub}`, mxProvider };
+    }
+    // catch_all, unknown, or other risky states — skip to protect warmup deliverability
+    return { ok: false, status: "risky_skipped", reason: `${result || "unknown"}:${sub}`, mxProvider };
+  } catch (e) {
+    console.warn(`[BounceGate] MillionVerifier timeout/error for ${clean}: ${e.message}`);
+    return { ok: false, status: "queued", reason: "mv_timeout", mxProvider, transient: true };
   }
 }
 
@@ -1350,7 +1416,7 @@ async function runFulfillment() {
 }
 
 // ============================================================================
-// 7. AUTOMATED OUTREACH RUNNER (WARMUP-GATED + 80/20 LEARNING + PLAIN TEXT)
+// 7. AUTOMATED OUTREACH RUNNER (BOUNCE-GATED + 60/30/10 RATIO + 80/20 LEARNING)
 // ============================================================================
 async function sendOutreachPlainText(from, to, subject, text) {
   if (!RESEND_API_KEY) return false;
@@ -1362,6 +1428,30 @@ async function sendOutreachPlainText(from, to, subject, text) {
   return res.ok;
 }
 
+function selectBySegmentRatio(candidates, cap, segments, holidayAgencyOnly) {
+  if (holidayAgencyOnly) {
+    return candidates.filter((p) => (p.segment || "agency") === "agency");
+  }
+  const bySeg = { agency: [], local_operator: [], breakout: [], other: [] };
+  for (const p of candidates) {
+    const seg = p.segment || "agency";
+    if (bySeg[seg]) bySeg[seg].push(p);
+    else bySeg.other.push(p);
+  }
+  const ordered = [];
+  const quotas = {
+    agency: Math.round(cap * (segments?.agency ?? 0.60)),
+    local_operator: Math.round(cap * (segments?.local_operator ?? 0.30)),
+    breakout: Math.max(0, cap - Math.round(cap * (segments?.agency ?? 0.60)) - Math.round(cap * (segments?.local_operator ?? 0.30)))
+  };
+  for (const seg of ["agency", "local_operator", "breakout"]) {
+    ordered.push(...bySeg[seg].splice(0, quotas[seg]));
+  }
+  // Append remaining candidates as backfill if any target bucket is short or fails bounce-gate
+  ordered.push(...bySeg.agency, ...bySeg.local_operator, ...bySeg.breakout, ...bySeg.other);
+  return ordered;
+}
+
 async function runOutreach() {
   const state = getOutreachState();
   if (!state.active) {
@@ -1369,21 +1459,59 @@ async function runOutreach() {
     return;
   }
 
-  console.log(`[PO Outreach] Active in phase: ${state.phase}`);
+  console.log(`[PO Outreach] Active (${state.reason}) | Phase: ${state.phase}`);
   const variants = await d1Query(`SELECT * FROM outreach_variants WHERE phase = ? AND active = 1`, [state.phase]);
 
   for (const sender of SENDER_FLEET) {
-    const prospects = await d1Query(`
-      SELECT * FROM outreach_prospects
-      WHERE outreach_status = 'queued'
-        AND (recontact_after IS NULL OR recontact_after <= date('now'))
-      ORDER BY CASE WHEN mx_provider = 'google' THEN 0 ELSE 1 END, created_at ASC
-      LIMIT ?
-    `, [sender.dailyCap]);
+    const effectiveCap = state.capOverride ? Math.min(sender.dailyCap, state.capOverride) : sender.dailyCap;
+    const bufferLimit = effectiveCap * 4;
 
-    console.log(`[PO Outreach] ${sender.from}: ${prospects.length} queued prospect(s) found (cap ${sender.dailyCap}).`);
+    const rawCandidates = state.holidayAgencyOnly
+      ? await d1Query(`
+          SELECT * FROM outreach_prospects
+          WHERE outreach_status = 'queued'
+            AND segment = 'agency'
+            AND (recontact_after IS NULL OR recontact_after <= date('now'))
+          ORDER BY CASE WHEN mx_provider = 'google' THEN 0 ELSE 1 END, created_at ASC
+          LIMIT ?
+        `, [bufferLimit])
+      : await d1Query(`
+          SELECT * FROM outreach_prospects
+          WHERE outreach_status = 'queued'
+            AND (recontact_after IS NULL OR recontact_after <= date('now'))
+          ORDER BY CASE WHEN mx_provider = 'google' THEN 0 ELSE 1 END, created_at ASC
+          LIMIT ?
+        `, [bufferLimit]);
 
-    for (const p of prospects) {
+    const orderedCandidates = selectBySegmentRatio(rawCandidates, effectiveCap, sender.segments, state.holidayAgencyOnly);
+    console.log(`[PO Outreach] ${sender.from}: ${orderedCandidates.length} candidate(s) loaded (daily cap ${effectiveCap}).`);
+
+    let sentCount = 0;
+    let verifyChecks = 0;
+    const maxVerifyChecks = effectiveCap * 3;
+
+    for (const p of orderedCandidates) {
+      if (sentCount >= effectiveCap || verifyChecks >= maxVerifyChecks) break;
+      verifyChecks++;
+
+      // 2-Layer Zero-Bounce Gate BEFORE spending OpenAI tokens or sending
+      const check = await verifyEmailPreSend(p.contact_email);
+      if (check.mxProvider && check.mxProvider !== "unknown") {
+        await d1Query(`UPDATE outreach_prospects SET mx_provider = ? WHERE prospect_id = ?`, [check.mxProvider, p.prospect_id]).catch(() => {});
+      }
+
+      if (!check.ok) {
+        console.log(`[BounceGate] BLOCKED ${p.contact_email} (${p.company_name}) -> ${check.status} (${check.reason})`);
+        if (!check.transient) {
+          await d1Query(
+            `UPDATE outreach_prospects SET outreach_status = ? WHERE prospect_id = ?`,
+            [check.status, p.prospect_id]
+          ).catch(() => {});
+          await logDeskEvent("outreach_blocked_bounce", p.company_name, `Blocked ${p.contact_email} (${check.reason})`);
+        }
+        continue;
+      }
+
       const segVariants = variants.filter((v) => v.segment === (p.segment || "agency"));
       const chosen = pickVariant(segVariants);
       const hookAngle = chosen?.hook_angle || (
@@ -1431,6 +1559,7 @@ Verified Findings: ${p.prescan_findings_json || "Local AI-search & competitor ga
 
       const sent = await sendOutreachPlainText(sender.from, p.contact_email, subject, body);
       if (sent) {
+        sentCount++;
         const recontactDate = new Date(Date.now() + 60 * 86400 * 1000).toISOString().slice(0, 10);
         await d1Query(
           `UPDATE outreach_prospects SET outreach_status = 'sent_initial', variant_id = ?, phase = ?, last_contacted_at = CURRENT_TIMESTAMP, recontact_after = ? WHERE prospect_id = ?`,
@@ -1439,10 +1568,12 @@ Verified Findings: ${p.prescan_findings_json || "Local AI-search & competitor ga
         if (chosen?.variant_id) {
           await d1Query(`UPDATE outreach_variants SET sends = sends + 1, updated_at = CURRENT_TIMESTAMP WHERE variant_id = ?`, [chosen.variant_id]);
         }
-        await logDeskEvent("outreach_sent", p.company_name, `Sent initial plain-text pitch to ${p.contact_email} (${state.phase})`);
-        console.log(`[PO Outreach] Sent -> ${p.contact_email} | ${subject}`);
+        await logDeskEvent("outreach_sent", p.company_name, `Sent verified pitch to ${p.contact_email} (${p.segment || "agency"} / ${state.phase})`);
+        console.log(`[PO Outreach] Sent (${sentCount}/${effectiveCap}) -> ${p.contact_email} | ${subject}`);
       }
     }
+
+    console.log(`[PO Outreach] Completed ${sender.from}: ${sentCount} sent, ${verifyChecks} verified.`);
   }
 }
 
