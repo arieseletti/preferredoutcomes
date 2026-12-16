@@ -1,6 +1,7 @@
 // ============================================================================
-// PREFERRED OUTCOMES // CONTINUOUS PRESS & TRADE JOURNAL OUTREACH ENGINE v2
-// - Warmup-Gated (2026-12-14) + Holiday Hold + Weekday Schedule
+// PREFERRED OUTCOMES // CONTINUOUS PRESS & TRADE JOURNAL OUTREACH ENGINE v2.1
+// - Warmup-Gated (2026-12-14) + Holiday Hold (Dec 19 - Jan 4) + Weekday Schedule
+// - 2-Layer Zero-Bounce Gate (Free DNS/MX + MillionVerifier v3 in live mode)
 // - Beat-Based Continuous Matching (Auto-picks up new Tue/Thu Benchmark Studies)
 // - 30-Day Per-Editor Cooldown + 1-Per-Outlet/Day + Automatic D1 Opt-Out Guard
 // - News-Hook Subject Lines + Zero-Filler Editorial Data Notes
@@ -9,10 +10,12 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import dns from "dns/promises";
 
 const {
   OPENAI_API_KEY,
   RESEND_API_KEY,
+  MILLIONVERIFIER_API_KEY,
   CF_ACCOUNT_ID,
   CF_D1_DATABASE_ID,
   CF_API_TOKEN
@@ -52,6 +55,46 @@ function inferStudyBeats(study) {
   if (/(hvac|roofing|contractor|commercial lease)/.test(hay)) beats.push("commercial_trades");
   if (/(white-label|agency|agencies|retainer)/.test(hay)) beats.push("agency_trade");
   return beats;
+}
+
+async function verifyPressEmail(email, isLive) {
+  const clean = String(email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
+    return { ok: false, reason: "invalid_syntax" };
+  }
+
+  const domain = clean.split("@")[1];
+  try {
+    const mxRecords = await dns.resolveMx(domain);
+    if (!mxRecords || mxRecords.length === 0) {
+      return { ok: false, reason: "no_mx_records" };
+    }
+  } catch {
+    return { ok: false, reason: "mx_lookup_failed" };
+  }
+
+  // In dry_run mode, only run free DNS/MX check so we don't spend API credits
+  const mvKey = (MILLIONVERIFIER_API_KEY || "").trim();
+  if (!isLive || !mvKey) {
+    return { ok: true, reason: isLive ? "mx_only_fallback" : "dry_run_mx_ok" };
+  }
+
+  try {
+    const mvUrl = `https://api.millionverifier.com/api/v3/?api=${encodeURIComponent(mvKey)}&email=${encodeURIComponent(clean)}&timeout=10`;
+    const res = await fetch(mvUrl, { signal: AbortSignal.timeout(12000) });
+    if (!res.ok) return { ok: false, reason: `mv_http_${res.status}` };
+    const data = await res.json();
+    const result = String(data.result || "").toLowerCase();
+    const sub = String(data.subresult || "").toLowerCase();
+
+    // Block hard bounces; allow ok and catch_all on hand-verified newsroom/editorial desks
+    if (result === "invalid" || result === "disposable") {
+      return { ok: false, reason: `${result}:${sub}` };
+    }
+    return { ok: true, reason: `${result || "ok"}:${sub}` };
+  } catch (e) {
+    return { ok: false, reason: `mv_error:${e.message}` };
+  }
 }
 
 async function d1Query(sql, params = []) {
@@ -175,9 +218,10 @@ async function sendPlainText(to, subject, text) {
 async function main() {
   const mode = (process.argv[2] || process.env.PRESS_MODE || "dry_run").toLowerCase();
   const dailyCap = Math.max(1, Math.min(10, parseInt(process.argv[3] || process.env.PRESS_DAILY_CAP || "4", 10)));
+  const isLive = mode === "live";
 
   const cal = getCalendarState();
-  if (mode === "live" && !cal.active) {
+  if (isLive && !cal.active) {
     console.log(`[PO Press] Live sending paused (${cal.reason}). Run with mode=dry_run to preview drafts anytime.`);
     return;
   }
@@ -232,25 +276,35 @@ async function main() {
     );
     if (!matchingStudy) continue;
 
-    queued.push({ target: t, study: matchingStudy });
+    // 2-Layer Zero-Bounce Gate
+    const check = await verifyPressEmail(email, isLive);
+    if (!check.ok) {
+      console.log(`[PO Press BounceGate] BLOCKED ${t.publication} <${email}> (${check.reason})`);
+      if (isLive) {
+        await logDeskEvent("press_blocked_bounce", t.publication, `Blocked ${email} (${check.reason})`);
+      }
+      continue;
+    }
+
+    queued.push({ target: t, study: matchingStudy, verifyReason: check.reason });
     usedPublicationsToday.add(pubKey);
   }
 
-  console.log(`[PO Press] Mode: ${mode} | Calendar: ${cal.reason} | Cap: ${dailyCap} | Eligible: ${queued.length}`);
+  console.log(`[PO Press] Mode: ${mode} | Calendar: ${cal.reason} | Cap: ${dailyCap} | Verified Eligible: ${queued.length}`);
   if (!queued.length) {
     console.log("[PO Press] Queue clear — all beat-matched editors are either within 30-day cooldown or already pitched on current studies.");
     return;
   }
 
-  for (const { target, study } of queued) {
+  for (const { target, study, verifyReason } of queued) {
     const draft = await draftEditorialNote(target, study);
     console.log("------------------------------------------------------------");
-    console.log(`TO:      ${target.publication} (${target.region || "Global"}) <${target.email}>`);
+    console.log(`TO:      ${target.publication} (${target.region || "Global"}) <${target.email}> [${verifyReason}]`);
     console.log(`STUDY:   ${study.slug}`);
     console.log(`SUBJECT: ${draft.subject}`);
     console.log(`BODY:\n${draft.body}`);
 
-    if (mode === "live") {
+    if (isLive) {
       try {
         await sendPlainText(target.email, draft.subject, draft.body);
         sentLog.push({
@@ -269,7 +323,7 @@ async function main() {
     }
   }
 
-  if (mode === "live") {
+  if (isLive) {
     fs.writeFileSync(SENT_LOG_PATH, JSON.stringify(sentLog, null, 2), "utf8");
     console.log(`[PO Press] Saved send log (${sentLog.length} total sent).`);
   }
