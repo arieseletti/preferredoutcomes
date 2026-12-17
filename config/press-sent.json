@@ -94,5 +94,37 @@
     "study_slug": "b2b-3pl-wms-ai-citation-benchmark-us",
     "subject": "Data: 3 of 12 3PL WMS leaders own all buyer prompts",
     "sent_at": "2026-12-16T22:15:44.043Z"
+  },
+  {
+    "id": "press_pb_au_desk",
+    "publication": "Professional Beauty Australia",
+    "email": "info@professionalbeauty.com.au",
+    "study_slug": "ai-search-visibility-medspas-toronto-gta",
+    "subject": "Data: Skin Vitality leads 9 of 12 Toronto medspa prompts",
+    "sent_at": "2026-12-17T19:10:12.270Z"
+  },
+  {
+    "id": "press_legaltech_news",
+    "publication": "LegalTech News",
+    "email": "editor@legaltech.news",
+    "study_slug": "b2b-legal-tech-ai-citation-benchmark-north-america",
+    "subject": "Data: Clio, MyCase, PracticePanther in 100% AI shortlists",
+    "sent_at": "2026-12-17T19:10:15.787Z"
+  },
+  {
+    "id": "press_abovethelaw",
+    "publication": "Above the Law",
+    "email": "tips@abovethelaw.com",
+    "study_slug": "b2b-legal-tech-ai-citation-benchmark-north-america",
+    "subject": "Data: Clio, MyCase, PracticePanther 100% in buyer shortlists",
+    "sent_at": "2026-12-17T19:10:19.034Z"
+  },
+  {
+    "id": "press_contractingbiz",
+    "publication": "Contracting Business",
+    "email": "nkrawcke@endeavorb2b.com",
+    "study_slug": "commercial-hvac-roofing-review-friction-benchmark",
+    "subject": "Data: Johnson Controls, Trane in 10 of 12 buyer prompts",
+    "sent_at": "2026-12-17T19:10:21.178Z"
   }
 ]
