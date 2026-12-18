@@ -126,5 +126,37 @@
     "study_slug": "commercial-hvac-roofing-review-friction-benchmark",
     "subject": "Data: Johnson Controls, Trane in 10 of 12 buyer prompts",
     "sent_at": "2026-12-17T19:10:21.178Z"
+  },
+  {
+    "id": "press_contractormag",
+    "publication": "CONTRACTOR Magazine",
+    "email": "sspaulding@endeavorb2b.com",
+    "study_slug": "commercial-hvac-roofing-review-friction-benchmark",
+    "subject": "Data: Johnson Controls, Trane dominate buyer prompts",
+    "sent_at": "2026-12-18T19:06:22.635Z"
+  },
+  {
+    "id": "press_thedrum_emea",
+    "publication": "The Drum (EMEA)",
+    "email": "editorial@thedrum.com",
+    "study_slug": "white-label-client-intelligence-agency-retention-playbook",
+    "subject": "Data: 72-hour refresh cycle cuts churn for boutique agencies",
+    "sent_at": "2026-12-18T19:06:27.336Z"
+  },
+  {
+    "id": "press_thedrum_us",
+    "publication": "The Drum (US)",
+    "email": "us.editorial@thedrum.com",
+    "study_slug": "white-label-client-intelligence-agency-retention-playbook",
+    "subject": "Data: 72-hour refresh cycle cuts boutique agency churn",
+    "sent_at": "2026-12-18T19:06:30.049Z"
+  },
+  {
+    "id": "press_thedrum_apac",
+    "publication": "The Drum (APAC)",
+    "email": "apac.editorial@thedrum.com",
+    "study_slug": "white-label-client-intelligence-agency-retention-playbook",
+    "subject": "Data: 72-hour dossier refresh cycle cuts agency churn",
+    "sent_at": "2026-12-18T19:06:33.080Z"
   }
 ]
