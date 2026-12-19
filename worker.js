@@ -982,7 +982,7 @@ async function callAIJSON(env, prompt) {
         headers: { Authorization: `Bearer ${env.OPENAI_API_KEY.trim()}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model: openaiModel,
-          temperature: 0.3,
+          reasoning_effort: "low",
           response_format: { type: "json_object" },
           messages: [{ role: "user", content: prompt }]
         })
