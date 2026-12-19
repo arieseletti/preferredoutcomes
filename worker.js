@@ -998,9 +998,6 @@ async function callAIJSON(env, prompt) {
   return {};
 }
 
-  return {};
-}
-
 async function logDeskEvent(db, eventType, entityName, summary, metadata = null) {
   try {
     await db.prepare(`INSERT INTO dashboard_events (event_id, event_type, entity_name, summary, metadata_json) VALUES (?, ?, ?, ?, ?)`)
