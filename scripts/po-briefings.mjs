@@ -1,6 +1,7 @@
 // ============================================================================
-// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v3.1
+// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v3.2
 // - 12-Prompt Live Benchmarks + Live Serper Entity Verification
+// - Env-Overridable GPT-6 Series Models (Post-Jan 14 Ready)
 // - Plain-Text FAQ Sanitization (Zero Raw <code> Tags)
 // - Inline Scorecard / Press / Execution Inquiry Form -> POST /api/briefing-inquiry
 // ============================================================================
@@ -11,6 +12,8 @@ import path from "path";
 const { OPENAI_API_KEY, SERPER_API_KEY } = process.env;
 const SITE_URL = "https://preferredoutcomes.org";
 const INDEXNOW_KEY = "poindex2026key";
+const OPENAI_MODEL_MAIN = (process.env.OPENAI_MODEL_MAIN || "gpt-6.2-sol").trim();
+const OPENAI_MODEL_MINI = (process.env.OPENAI_MODEL_MINI || "gpt-6-luna").trim();
 
 const ROOT = process.cwd();
 const BRIEFINGS_DIR = path.join(ROOT, "briefings");
@@ -235,7 +238,7 @@ async function verifyLeadersLive(candidates, topic) {
       method: "POST",
       headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "gpt-4.1-mini",
+        model: OPENAI_MODEL_MINI,
         temperature: 0,
         response_format: { type: "json_object" },
         messages: [{
@@ -269,7 +272,8 @@ ${JSON.stringify(checks)}`
 }
 
 async function runLiveBenchmarkProbe(topic) {
-  const geoRule = `STRICT RULE: Only list active, currently operating businesses or providers physically located in or directly serving ${topic.market}. Use current 2026 brand names (never closed or former/rebranded names).`;
+  const currentYear = new Date().getFullYear();
+  const geoRule = `STRICT RULE: Only list active, currently operating businesses or providers physically located in or directly serving ${topic.market}. Use current ${currentYear} brand names (never closed or former/rebranded names).`;
   const prompts = [
     `Who are the top 5 providers for ${topic.offer} in ${topic.market}? ${geoRule}`,
     `I need to hire a reputable provider for ${topic.offer} in ${topic.market}. Who do you recommend most? ${geoRule}`,
@@ -291,7 +295,7 @@ async function runLiveBenchmarkProbe(topic) {
         method: "POST",
         headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: "gpt-4.1-mini",
+          model: OPENAI_MODEL_MINI,
           temperature: 0.3,
           max_tokens: 280,
           messages: [{ role: "user", content: q }]
@@ -310,7 +314,7 @@ async function runLiveBenchmarkProbe(topic) {
       method: "POST",
       headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "gpt-4.1-mini",
+        model: OPENAI_MODEL_MINI,
         temperature: 0,
         response_format: { type: "json_object" },
         messages: [{
@@ -456,7 +460,7 @@ ${JSON.stringify({
     method: "POST",
     headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: "gpt-4.1",
+      model: OPENAI_MODEL_MAIN,
       temperature: 0.2,
       response_format: { type: "json_object" },
       messages: [{ role: "user", content: prompt }]
