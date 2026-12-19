@@ -955,9 +955,10 @@ function parseJsonSafely(raw) {
 }
 
 async function callAIJSON(env, prompt) {
+  const geminiModel = (env.GEMINI_MODEL || "gemini-2.5-flash").trim();
   if (env.GEMINI_API_KEY) {
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`, {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -973,13 +974,14 @@ async function callAIJSON(env, prompt) {
     } catch {}
   }
 
+  const openaiModel = (env.OPENAI_MODEL_MINI || "gpt-6-luna").trim();
   if (env.OPENAI_API_KEY) {
     try {
       const res = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${env.OPENAI_API_KEY.trim()}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: "gpt-4.1-mini",
+          model: openaiModel,
           temperature: 0.3,
           response_format: { type: "json_object" },
           messages: [{ role: "user", content: prompt }]
@@ -992,6 +994,9 @@ async function callAIJSON(env, prompt) {
       }
     } catch {}
   }
+
+  return {};
+}
 
   return {};
 }
