@@ -1,7 +1,7 @@
 // ============================================================================
-// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v3.2
+// PREFERRED OUTCOMES // AUTOMATED BRIEFINGS & BENCHMARK STUDY ENGINE v3.3
 // - 12-Prompt Live Benchmarks + Live Serper Entity Verification
-// - Env-Overridable GPT-6 Series Models (Post-Jan 14 Ready)
+// - GPT-6 Compatible (No custom temperature; uses reasoning_effort + max_completion_tokens)
 // - Plain-Text FAQ Sanitization (Zero Raw <code> Tags)
 // - Inline Scorecard / Press / Execution Inquiry Form -> POST /api/briefing-inquiry
 // ============================================================================
@@ -239,7 +239,7 @@ async function verifyLeadersLive(candidates, topic) {
       headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: OPENAI_MODEL_MINI,
-        temperature: 0,
+        reasoning_effort: "low",
         response_format: { type: "json_object" },
         messages: [{
           role: "user",
@@ -296,8 +296,8 @@ async function runLiveBenchmarkProbe(topic) {
         headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model: OPENAI_MODEL_MINI,
-          temperature: 0.3,
-          max_tokens: 280,
+          reasoning_effort: "low",
+          max_completion_tokens: 800,
           messages: [{ role: "user", content: q }]
         })
       });
@@ -315,7 +315,7 @@ async function runLiveBenchmarkProbe(topic) {
       headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: OPENAI_MODEL_MINI,
-        temperature: 0,
+        reasoning_effort: "low",
         response_format: { type: "json_object" },
         messages: [{
           role: "user",
@@ -461,7 +461,7 @@ ${JSON.stringify({
     headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: OPENAI_MODEL_MAIN,
-      temperature: 0.2,
+      reasoning_effort: "medium",
       response_format: { type: "json_object" },
       messages: [{ role: "user", content: prompt }]
     })
