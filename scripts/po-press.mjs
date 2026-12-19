@@ -23,6 +23,7 @@ const {
 
 const SITE_URL = "https://preferredoutcomes.org";
 const PRESS_FROM = "Preferred Outcomes Desk <desk@preferredoutcomesdesk.com>";
+const OPENAI_MODEL_MINI = (process.env.OPENAI_MODEL_MINI || "gpt-6-luna").trim();
 
 // Aligns with your cold-outreach warmup & holiday calendar
 const PRESS_START_DATE = "2026-12-14";
@@ -178,7 +179,7 @@ ${JSON.stringify({
     method: "POST",
     headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: "gpt-4.1-mini",
+      model: OPENAI_MODEL_MINI,
       temperature: 0.25,
       response_format: { type: "json_object" },
       messages: [{ role: "user", content: prompt }]
