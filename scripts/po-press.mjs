@@ -1,10 +1,11 @@
 // ============================================================================
-// PREFERRED OUTCOMES // CONTINUOUS PRESS & TRADE JOURNAL OUTREACH ENGINE v2.1
+// PREFERRED OUTCOMES // CONTINUOUS PRESS & TRADE JOURNAL OUTREACH ENGINE v2.2
 // - Warmup-Gated (2026-12-14) + Holiday Hold (Dec 19 - Jan 4) + Weekday Schedule
 // - 2-Layer Zero-Bounce Gate (Free DNS/MX + MillionVerifier v3 in live mode)
 // - Beat-Based Continuous Matching (Auto-picks up new Tue/Thu Benchmark Studies)
 // - 30-Day Per-Editor Cooldown + 1-Per-Outlet/Day + Automatic D1 Opt-Out Guard
 // - News-Hook Subject Lines + Zero-Filler Editorial Data Notes
+// - GPT-6 Compatible (No custom temperature; uses reasoning_effort)
 // ============================================================================
 
 import fs from "fs";
@@ -180,7 +181,7 @@ ${JSON.stringify({
     headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: OPENAI_MODEL_MINI,
-      temperature: 0.25,
+      reasoning_effort: "low",
       response_format: { type: "json_object" },
       messages: [{ role: "user", content: prompt }]
     })
